@@ -1,0 +1,79 @@
+{
+  "schema": "patch-present/manifest-v1",
+  "manifestVersion": 1,
+  "name": "my studio set",
+  "createdAt": "2026-03-09T18:30:00Z",
+  "updatedAt": "2026-03-09T18:30:00Z",
+  "author": "Josh",
+  "entries": [
+    {
+      "id": "b6a6b4a0-d95f-4e9b-9a65-c5c6372f0f5d",
+      "device": {
+        "type": "hardware",
+        "definitionId": "roland.jx3p.kiwi3p",
+        "displayName": "Roland JX-3P",
+        "manufacturer": "Roland / Kiwitechnics",
+        "pluginFormat": null,
+        "pluginId": null,
+        "pluginVersion": null
+      },
+      "preset": {
+        "name": "glass choir",
+        "folder": "pads",
+        "parameterState": {
+          "encoding": "param-map-v1",
+          "values": {
+            "8": 12,
+            "27": 80,
+            "29": 60
+          },
+          "midiMappings": {
+            "27": 74,
+            "29": 71
+          },
+          "macros": {}
+        },
+        "opaqueState": null
+      },
+      "metadata": {
+        "tags": ["pad", "chorus", "live-set-a"],
+        "notes": "intro texture",
+        "source": "edited-from-factory",
+        "favorite": true
+      }
+    },
+    {
+      "id": "1dd9a9b6-7750-4fc9-ab8c-f6180d8b8257",
+      "device": {
+        "type": "plugin",
+        "definitionId": "com.u-he.diva",
+        "displayName": "Diva",
+        "manufacturer": "u-he",
+        "pluginFormat": "vst3",
+        "pluginId": "com.u-he.diva",
+        "pluginVersion": "1.4.6"
+      },
+      "preset": {
+        "name": "warm pad",
+        "folder": "plugin favorites",
+        "parameterState": {
+          "encoding": "param-map-v1",
+          "values": {
+            "cutoff": 0.62,
+            "resonance": 0.17,
+            "envAmount": 0.41
+          }
+        },
+        "opaqueState": {
+          "encoding": "juce-memoryblock-base64",
+          "data": "AAECAwQFBgcICQoLDA0ODw=="
+        }
+      },
+      "metadata": {
+        "tags": ["pad", "plugin", "poly"],
+        "notes": "restore from state chunk first",
+        "source": "custom"
+      }
+    }
+  ]
+}

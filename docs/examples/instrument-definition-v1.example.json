@@ -1,0 +1,61 @@
+{
+  "schema": "patch-present/instrument-definition-v1",
+  "definitionVersion": 1,
+  "id": "roland.jx3p.kiwi3p",
+  "displayName": "Roland JX-3P (Kiwi-3P Matrix)",
+  "manufacturer": "Roland / Kiwitechnics",
+  "kind": "hardware",
+  "capabilities": {
+    "parameterImport": true,
+    "parameterExport": true,
+    "opaqueStateImport": false,
+    "opaqueStateExport": false,
+    "midiLearn": true
+  },
+  "ui": {
+    "pages": [
+      { "name": "Oscillators", "sections": ["DCO-1", "DCO-2", "Mix"] },
+      { "name": "Filter", "sections": ["VCF"] },
+      { "name": "Amp", "sections": ["VCA"] },
+      { "name": "Envelopes", "sections": ["ENV 1", "ENV 2", "ENV 3"] }
+    ]
+  },
+  "parameters": [
+    {
+      "id": "8",
+      "name": "Coarse Tune",
+      "section": "DCO-1",
+      "type": "continuous",
+      "storageType": "int",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "labels": [],
+      "display": { "kind": "signed-semitones-from-center", "center": 12 }
+    },
+    {
+      "id": "27",
+      "name": "Cutoff",
+      "section": "VCF",
+      "type": "continuous",
+      "storageType": "int",
+      "min": 0,
+      "max": 127,
+      "default": 80,
+      "labels": [],
+      "display": { "kind": "approx-frequency-hz" }
+    },
+    {
+      "id": "78",
+      "name": "ENV Source",
+      "section": "VCA",
+      "type": "discrete",
+      "storageType": "int",
+      "min": 0,
+      "max": 3,
+      "default": 1,
+      "labels": ["Gate", "ENV1", "ENV2", "ENV3"],
+      "display": { "kind": "label" }
+    }
+  ]
+}
