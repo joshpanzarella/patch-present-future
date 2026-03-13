@@ -5,6 +5,41 @@
 #include <map>
 #include <vector>
 #include <memory>
+#include <optional>
+
+inline juce::String makeStableDefinitionId(const juce::String& manufacturer,
+                                           const juce::String& name)
+{
+    juce::String raw = manufacturer + "." + name;
+    juce::String result;
+    bool lastWasSeparator = false;
+
+    for (const auto c : raw.toLowerCase())
+    {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+        {
+            result << juce::String::charToString(c);
+            lastWasSeparator = false;
+        }
+        else if (!lastWasSeparator)
+        {
+            result << ".";
+            lastWasSeparator = true;
+        }
+    }
+
+    return result.trimCharactersAtEnd(".").trimCharactersAtStart(".");
+}
+
+// Decodes a parameter ID that was encoded as a plain integer string.
+// This is the default encoding used by built-in synth profiles.
+inline std::optional<int> decodeNumericParameterId(const juce::String& encodedId)
+{
+    auto trimmed = encodedId.trim();
+    if (trimmed.isEmpty() || !trimmed.containsOnly("-0123456789"))
+        return std::nullopt;
+    return trimmed.getIntValue();
+}
 
 // ----------------------------------------------------------------------------
 // ParameterDef
@@ -47,6 +82,10 @@ public:
 
     virtual juce::String getName()         const = 0;
     virtual juce::String getManufacturer() const = 0;
+    virtual juce::String getDefinitionId() const
+    {
+        return makeStableDefinitionId(getManufacturer(), getName());
+    }
 
     // All parameters for this synth (ordered for display)
     virtual const std::vector<ParameterDef>& getParameters() const = 0;
@@ -70,6 +109,30 @@ public:
     virtual std::vector<int> getStartupSyncParamIds() const
     {
         return {};
+    }
+
+    // Built-in synth profiles have live adapters; definition-only profiles
+    // can override this to opt out of the hardware/plugin transport path.
+    virtual bool hasTransportAdapter() const
+    {
+        return true;
+    }
+
+    // Definition-only profiles can still allow UI editing and preset saving
+    // without an active transport connection.
+    virtual bool supportsOfflineEditing() const
+    {
+        return false;
+    }
+
+    virtual juce::String encodeParameterId(int paramId) const
+    {
+        return juce::String(paramId);
+    }
+
+    virtual std::optional<int> decodeParameterId(const juce::String& encodedId) const
+    {
+        return decodeNumericParameterId(encodedId);
     }
 
     // Build a SysEx message to set a single parameter value.
@@ -109,10 +172,17 @@ public:
 
     // Returns nullptr if name is not found.
     SynthProfile* getProfile(const juce::String& name) const;
+    SynthProfile* getProfileByDefinitionId(const juce::String& definitionId) const;
 
     juce::StringArray getProfileNames() const;
 
 private:
     SynthProfileRegistry();
-    std::vector<std::unique_ptr<SynthProfile>> profiles;
+    void loadExternalDefinitions();
+
+    std::vector<std::unique_ptr<SynthProfile>> builtInProfiles;
+    std::vector<std::unique_ptr<SynthProfile>> externalProfiles;
+
+public:
+    void reloadExternalDefinitions();
 };

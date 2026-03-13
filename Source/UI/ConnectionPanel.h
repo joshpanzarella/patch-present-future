@@ -33,6 +33,7 @@ public:
 
     // Called by MainComponent after a reconnect to refresh device lists.
     void refreshDeviceLists();
+    void refreshSynthProfiles();
 
     // ConnectionManager::Listener
     void connectionStatusChanged(ConnectionManager::Status newStatus) override;
@@ -58,6 +59,7 @@ private:
     juce::String connectionSummary;
 
     void buildSynthCombo();
+    void refreshTransportUi();
     void updateStatus(bool isConnected, const juce::String& detail = {});
     juce::String buildConnectionSummary() const;
 

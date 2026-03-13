@@ -18,6 +18,7 @@ public:
     // Called when the user requests a preset to be loaded.
     // The caller (MainComponent) should apply the parameter values to the synth.
     std::function<void(const Preset&)> onPresetLoaded;
+    std::function<void()> onDefinitionsChanged;
 
     // Called so MainComponent can supply the current parameter state for saving.
     std::function<std::map<int,int>()> getCurrentParameters;
@@ -59,6 +60,7 @@ private:
     juce::TextButton saveButton   { "save" };
     juce::TextButton loadButton   { "load" };
     juce::TextButton deleteButton { "delete" };
+    std::unique_ptr<juce::FileChooser> activeFileChooser;
 
     void refreshSynthCombo();
     void refreshFolderCombo();

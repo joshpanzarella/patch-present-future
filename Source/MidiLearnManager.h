@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "AppIdentity.h"
 #include <map>
 
 // ----------------------------------------------------------------------------
@@ -13,12 +14,17 @@
 //   WaitingForParam — CC captured; waiting for the user to click a parameter
 //
 // Assignments are persisted per-synth as JSON:
-//   <AppData>/patch present future/MidiLearn/<SynthName>.json
+//   <AppData>/patch-preset-future/MidiLearn/<SynthName>.json
 // ----------------------------------------------------------------------------
 class MidiLearnManager
 {
 public:
     enum class State { Idle, WaitingForCC, WaitingForParam };
+
+    MidiLearnManager()
+    {
+        AppIdentity::migrateLegacySubdirectoryIfNeeded("MidiLearn");
+    }
 
     State getState()     const noexcept { return state; }
     bool  isLearning()   const noexcept { return state != State::Idle; }

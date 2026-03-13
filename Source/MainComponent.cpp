@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "AppIdentity.h"
 #include "Synths/Prophet10.h"
 #include "Synths/CZ101.h"
 #include "Synths/JX3P.h"
@@ -27,6 +28,10 @@ MainComponent::MainComponent()
     {
         onLearnParamClicked(pid);
     };
+    parameterPanel.onRequestFitWindow = [this]()
+    {
+        fitWindowToControls();
+    };
 
     // Wire up PresetPanel
     presetPanel.onPresetLoaded = [this](const Preset& p) { onPresetLoaded(p); };
@@ -37,6 +42,15 @@ MainComponent::MainComponent()
     presetPanel.getCurrentMidiMappings = [this]() -> std::map<int,int>
     {
         return midiLearnManager.getParamMappings();
+    };
+    presetPanel.onDefinitionsChanged = [this]()
+    {
+        auto previousName = currentProfile != nullptr ? currentProfile->getName() : juce::String{};
+        SynthProfileRegistry::getInstance().reloadExternalDefinitions();
+        connectionPanel.refreshSynthProfiles();
+
+        if (previousName.isNotEmpty())
+            onSynthChanged(SynthProfileRegistry::getInstance().getProfile(previousName));
     };
 
     connectionManager.addListener(this);
@@ -56,16 +70,12 @@ MainComponent::MainComponent()
     learnToggle.onClick = [this]()
     {
         if (learnToggle.getToggleState())
-        {
             midiLearnManager.startLearning();
-            parameterPanel.setLearnMode(true);
-        }
         else
-        {
             midiLearnManager.stopLearning();
-            parameterPanel.setLearnMode(false);
-        }
+
         refreshLearnButton();
+        parameterPanel.setLearnMode(learnToggle.getToggleState());
     };
 
     monitorToggle.setClickingTogglesState(true);
@@ -80,6 +90,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(connectionPanel);
     addAndMakeVisible(parameterPanel);
     addAndMakeVisible(presetPanel);
+    addAndMakeVisible(presetResizeHandle);
     addAndMakeVisible(learnToggle);
     addAndMakeVisible(monitorToggle);
     addAndMakeVisible(midiMonitor);
@@ -87,13 +98,23 @@ MainComponent::MainComponent()
     monitorToggle.setToggleState(false, juce::dontSendNotification);
     connectionManager.setMessageLoggingEnabled(false);
     midiMonitor.setActive(false);
+    presetResizeHandle.onDragStarted = [this]()
+    {
+        presetPanelWidthAtDragStart = presetPanelWidth;
+    };
+    presetResizeHandle.onDragged = [this](int deltaX)
+    {
+        const int maxWidth = juce::jmin(PRESET_PANEL_MAX_W, getWidth() - 360);
+        presetPanelWidth = juce::jlimit(PRESET_PANEL_MIN_W, juce::jmax(PRESET_PANEL_MIN_W, maxWidth),
+                                        presetPanelWidthAtDragStart + deltaX);
+        resized();
+    };
 
     // Start with the first synth profile already selected in the combo box
     onSynthChanged(connectionPanel.getSelectedProfile());
 
     // Tabs are always browseable; only the controls themselves start disabled.
-    parameterPanel.setControlsEnabled(false);
-    presetPanel.setConnected(false);
+    refreshInteractionState();
     resized();
 
 }
@@ -108,27 +129,21 @@ MainComponent::~MainComponent()
 // ----------------------------------------------------------------------------
 void MainComponent::resized()
 {
-    auto area = getLocalBounds();
-    area.removeFromTop(10);
+    auto area = getLocalBounds().reduced(5, 5);
 
     // Connection bar (top)
     auto topBar = area.removeFromTop(CONNECTION_PANEL_H);
-    constexpr int topToggleWidth = 92;
-    constexpr int topToggleHeight = 22;
+    constexpr int topBarGap = 8;
+    constexpr int topToggleWidth = 104;
     constexpr int topToggleGap = 4;
     constexpr int connectionInsetY = 8;
-    constexpr int connectionLabelH = 15;
-    constexpr int connectionCtrlH = 26;
     auto toggleColumn = topBar.removeFromRight(topToggleWidth);
-    const int totalToggleHeight = topToggleHeight * 2 + topToggleGap;
-    const int connectionCtrlCentreY = toggleColumn.getY()
-                                    + connectionInsetY
-                                    + connectionLabelH
-                                    + connectionCtrlH / 2;
-    const int toggleStartY = connectionCtrlCentreY - totalToggleHeight / 2;
-    learnToggle.setBounds(toggleColumn.getX(), toggleStartY, topToggleWidth, topToggleHeight);
-    monitorToggle.setBounds(toggleColumn.getX(), toggleStartY + topToggleHeight + topToggleGap,
-                            topToggleWidth, topToggleHeight);
+    topBar.removeFromRight(topBarGap);
+    auto toggleArea = toggleColumn.reduced(0, connectionInsetY);
+    const int topToggleHeight = (toggleArea.getHeight() - topToggleGap) / 2;
+    learnToggle.setBounds(toggleArea.removeFromTop(topToggleHeight));
+    toggleArea.removeFromTop(topToggleGap);
+    monitorToggle.setBounds(toggleArea);
     connectionPanel.setBounds(topBar);
 
     // MIDI monitor (bottom, when visible)
@@ -144,13 +159,26 @@ void MainComponent::resized()
     }
 
     // Main content
-    presetPanel.setBounds(area.removeFromLeft(PRESET_PANEL_W));
+    const int maxPresetWidth = juce::jmin(PRESET_PANEL_MAX_W, area.getWidth() - 360);
+    presetPanelWidth = juce::jlimit(PRESET_PANEL_MIN_W, juce::jmax(PRESET_PANEL_MIN_W, maxPresetWidth),
+                                    presetPanelWidth);
+    auto presetArea = area.removeFromLeft(presetPanelWidth);
+    presetPanel.setBounds(presetArea);
+    presetResizeHandle.setBounds(area.removeFromLeft(PRESET_RESIZER_W));
     parameterPanel.setBounds(area);
 }
 
 void MainComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(PatchBaseLookAndFeel::COL_BG));
+    const auto bounds = getLocalBounds().toFloat();
+    if (PatchBaseLookAndFeel::debugLayerOverlayEnabled())
+    {
+        g.fillAll(PatchBaseLookAndFeel::getDebugLayerColour(PatchBaseLookAndFeel::DebugLayer::appShell));
+        PatchBaseLookAndFeel::drawDebugLayerLabel(g, bounds, PatchBaseLookAndFeel::DebugLayer::appShell);
+        return;
+    }
+
+    g.fillAll(juce::Colour(PatchBaseLookAndFeel::activeTheme.pageBg).darker(0.4f));
 }
 
 // ----------------------------------------------------------------------------
@@ -161,6 +189,15 @@ void MainComponent::onConnectClicked(const juce::String& keyboardInputId,
                                      const juce::String& outputId,
                                      int deviceId)
 {
+    if (currentProfile != nullptr && !currentProfile->hasTransportAdapter())
+    {
+        juce::AlertWindow::showMessageBoxAsync(
+            juce::AlertWindow::InfoIcon, "definition-only profile",
+            "this instrument definition does not include a live transport adapter yet.\n"
+            "you can still edit controls and save presets offline.", "ok");
+        return;
+    }
+
     currentDeviceId = deviceId;
     czEditBufferLoaded = false;
     czPrimingNoticeShown = false;
@@ -229,6 +266,7 @@ void MainComponent::onSynthChanged(SynthProfile* profile)
 
     // Re-apply learn mode to freshly built controls.
     parameterPanel.setLearnMode(midiLearnManager.isLearning());
+    refreshInteractionState();
 
     if (profile != nullptr && connectionManager.isConnected() && !connectionManager.isSimulatorMode())
     {
@@ -321,8 +359,7 @@ void MainComponent::connectionStatusChanged(ConnectionManager::Status newStatus)
     ++globalSendGeneration;
     ++presetSendGeneration;
 
-    parameterPanel.setControlsEnabled(connected);
-    presetPanel.setConnected(connected);
+    refreshInteractionState();
 
     if (connected)
     {
@@ -335,8 +372,7 @@ void MainComponent::connectionStatusChanged(ConnectionManager::Status newStatus)
 
             if (safeThis->connectionManager.isSimulatorMode())
             {
-                auto snapshot = safeThis->currentParamValues;
-                for (const auto& [paramId, value] : snapshot)
+                for (const auto& [paramId, value] : safeThis->currentParamValues)
                     safeThis->sendParameterChange(paramId, value);
                 return;
             }
@@ -352,6 +388,9 @@ void MainComponent::connectionStatusChanged(ConnectionManager::Status newStatus)
 // ----------------------------------------------------------------------------
 void MainComponent::midiMessageReceived(const juce::MidiMessage& msg)
 {
+    if (currentProfile == nullptr || !currentProfile->hasTransportAdapter())
+        return;
+
     // MIDI learn: capture the first incoming CC when waiting for one.
     if (msg.isController() && midiLearnManager.getState() == MidiLearnManager::State::WaitingForCC)
     {
@@ -379,8 +418,6 @@ void MainComponent::midiMessageReceived(const juce::MidiMessage& msg)
             }
         }
     }
-
-    if (currentProfile == nullptr) return;
 
     // Handle our proprietary NRPN wrapper for the Prophet-10
     if (auto* p10 = dynamic_cast<Prophet10Profile*>(currentProfile))
@@ -434,7 +471,7 @@ void MainComponent::onParameterChanged(int paramId, int value)
             // Coalesce them so the synth sees the final settled value.
             const int generation = ++globalSendGeneration;
             const auto safeThis = juce::Component::SafePointer<MainComponent>(this);
-            juce::Timer::callAfterDelay(90, [safeThis, generation, paramId]()
+            juce::Timer::callAfterDelay(KIWI_GLOBAL_DEBOUNCE_MS, [safeThis, generation, paramId]()
             {
                 if (safeThis == nullptr) return;
                 if (!safeThis->connectionManager.isConnected()) return;
@@ -453,7 +490,7 @@ void MainComponent::onParameterChanged(int paramId, int value)
 
 void MainComponent::sendParameterChange(int paramId, int value)
 {
-    if (!connectionManager.isConnected() || currentProfile == nullptr) return;
+    if (!connectionManager.isConnected() || currentProfile == nullptr || !currentProfile->hasTransportAdapter()) return;
 
     // Prophet-10 uses NRPN — send the four CC messages from the NRPN buffer.
     if (auto* p10 = dynamic_cast<Prophet10Profile*>(currentProfile))
@@ -476,8 +513,8 @@ void MainComponent::sendParameterChange(int paramId, int value)
                 juce::AlertWindow::showMessageBoxAsync(
                     juce::AlertWindow::InfoIcon,
                     "cz-101 needs a starting patch",
-                    "this cz setup is output-only, so patch present future cannot read the current patch back from the synth.\n\n"
-                    "load or send a cz preset from patch present future first, then parameter edits will work from that known state.",
+                    "this cz setup is output-only, so " + AppIdentity::displayName() + " cannot read the current patch back from the synth.\n\n"
+                    "load or send a cz preset from " + AppIdentity::displayName() + " first, then parameter edits will work from that known state.",
                     "ok");
             }
             return;
@@ -486,7 +523,7 @@ void MainComponent::sendParameterChange(int paramId, int value)
         // Rate-limit: CZ-101 buffer overflows ("MIDI Data is full") if tone dumps
         // arrive faster than ~100 bytes/sec. Coalesce rapid changes into one send.
         czSendPending = true;
-        startTimer(80);
+        startTimer(CZ101_TONE_DEBOUNCE_MS);
         return;
     }
 
@@ -507,11 +544,68 @@ void MainComponent::timerCallback()
 
 void MainComponent::requestDump()
 {
-    if (!connectionManager.isConnected() || currentProfile == nullptr) return;
+    if (!connectionManager.isConnected() || currentProfile == nullptr || !currentProfile->hasTransportAdapter()) return;
     connectionManager.sendMessage(currentProfile->buildDumpRequest(currentDeviceId));
     // Also request global settings for the Kiwi-3P (stored separately from tone data)
     if (auto* jx3p = dynamic_cast<JX3PProfile*>(currentProfile))
         connectionManager.sendMessage(jx3p->buildGlobalDumpRequest());
+}
+
+void MainComponent::fitWindowToControls()
+{
+    auto* window = findParentComponentOfClass<juce::DocumentWindow>();
+    auto* pluginEditor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+
+    if (window == nullptr && pluginEditor == nullptr)
+        return;
+
+    const auto parentBounds = window != nullptr ? window->getBounds()
+                                                : pluginEditor->getBounds();
+    const auto displayArea = juce::Desktop::getInstance().getDisplays().getDisplayForRect(parentBounds);
+    const auto userArea = displayArea != nullptr ? displayArea->userArea
+                                                 : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    constexpr int screenMargin = 48;
+    constexpr int outerHorizontalMargin = 16;
+    constexpr int outerVerticalMargin = 17;
+
+    const int maxWindowWidth = juce::jmax(800, juce::jmin(3840, userArea.getWidth() - screenMargin));
+    const int maxWindowHeight = juce::jmax(500, juce::jmin(2160, userArea.getHeight() - screenMargin));
+    const int maxParameterPanelWidth = juce::jmax(240, maxWindowWidth
+                                                       - outerHorizontalMargin
+                                                       - presetPanelWidth
+                                                       - PRESET_RESIZER_W);
+    const int maxParameterPanelHeight = juce::jmax(220, maxWindowHeight
+                                                        - outerVerticalMargin
+                                                        - CONNECTION_PANEL_H
+                                                        - (monitorVisible ? MONITOR_PANEL_H : 0));
+    const auto preferredParameterBounds = parameterPanel.getPreferredContentBounds(maxParameterPanelWidth,
+                                                                                   maxParameterPanelHeight);
+
+    const int targetWidth = juce::jmax(800, outerHorizontalMargin + presetPanelWidth
+                                            + PRESET_RESIZER_W + preferredParameterBounds.getWidth());
+    const int targetHeight = juce::jmax(500, outerVerticalMargin + CONNECTION_PANEL_H
+                                             + preferredParameterBounds.getHeight()
+                                             + (monitorVisible ? MONITOR_PANEL_H : 0));
+
+    const int clampedWidth = juce::jlimit(800,
+                                          maxWindowWidth,
+                                          targetWidth);
+    const int clampedHeight = juce::jlimit(500,
+                                           maxWindowHeight,
+                                           targetHeight);
+
+    if (window != nullptr)
+        window->setSize(clampedWidth, clampedHeight);
+    else if (pluginEditor != nullptr)
+        pluginEditor->setSize(clampedWidth, clampedHeight);
+}
+
+void MainComponent::refreshInteractionState()
+{
+    const bool offlineEditable = (currentProfile != nullptr && currentProfile->supportsOfflineEditing());
+    const bool controlsEnabled = connectionManager.isConnected() || offlineEditable;
+    parameterPanel.setControlsEnabled(controlsEnabled);
+    presetPanel.setConnected(controlsEnabled);
 }
 
 // ----------------------------------------------------------------------------
@@ -566,7 +660,7 @@ void MainComponent::onPresetLoaded(const Preset& preset)
     //
     // All core tone parameters (DCO, VCF, VCA, ENV, voice mode, arp, chorus,
     // etc.) are CC-addressable and are fully restored by this loop.
-    int delay = 20;  // small initial offset so no lambda fires at t=0
+    int delay = PRESET_SEND_INITIAL_DELAY_MS;
 
     for (const auto& kv : preset.parameters)
     {
@@ -582,6 +676,6 @@ void MainComponent::onPresetLoaded(const Preset& preset)
             if (generation != safeThis->presetSendGeneration) return;
             safeThis->sendParameterChange(id, val);
         });
-        delay += 10;
+        delay += PRESET_SEND_STEP_MS;
     }
 }

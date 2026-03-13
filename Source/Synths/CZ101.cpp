@@ -410,25 +410,25 @@ void CZ101Profile::buildParameterList()
                                  "Saw+Tri","Reso 1","Reso 2","Reso 3" };
     juce::StringArray loopModes { "Off","Loop 1-3","Loop 1-4","Loop 1-2" };
 
-    add(L1_DCO_WAVE,    "Waveform",   "Line 1 DCO", 0, 7,  0, dcoWaves);
-    add(L1_DCO_OCTAVE,  "Octave",     "Line 1 DCO", 0, 2,  1, { "16'","8'","4'" });
-    add(L1_RING_MOD,    "Ring Mod",   "Line 1 DCO", 0, 1,  0, { "Off","On" });
-    add(L1_NOISE,       "Noise Mix",  "Line 1 DCO", 0, 1,  0, { "Off","On" });
-    add(L1_KEY_TRACK,   "Key Track",  "Line 1 DCO", 0, 1,  1, { "Off","On" });
-    add(L1_DETUNE,      "Detune",     "Line 1 DCO", 0, 15, 7);
-    add(L1_VIBRATO_WAVE,"Vib Wave",   "Line 1 DCO", 0, 2,  2, { "Saw","Square","Sine" });
-    add(L1_VIBRATO_DELAY,"Vib Delay", "Line 1 DCO", 0, 15, 0);
-    add(L1_VIBRATO_RATE, "Vib Rate",  "Line 1 DCO", 0, 15, 8);
-    add(L1_VIBRATO_DEPTH,"Vib Depth", "Line 1 DCO", 0, 15, 0);
+    add(L1_DCO_WAVE,    "Waveform",   "L1 OSC", 0, 7,  0, dcoWaves);
+    add(L1_DCO_OCTAVE,  "Octave",     "L1 OSC", 0, 2,  1, { "16'","8'","4'" });
+    add(L1_KEY_TRACK,   "Key Track",  "L1 OSC", 0, 1,  1, { "Off","On" });
+    add(L1_DETUNE,      "Detune",     "L1 OSC", 0, 15, 7);
+    add(L1_RING_MOD,    "Ring Mod",   "L1 MOD", 0, 1,  0, { "Off","On" });
+    add(L1_NOISE,       "Noise Mix",  "L1 MOD", 0, 1,  0, { "Off","On" });
+    add(L1_VIBRATO_WAVE,"Vib Wave",   "L1 MOD", 0, 2,  2, { "Saw","Square","Sine" });
+    add(L1_VIBRATO_DELAY,"Vib Delay", "L1 MOD", 0, 15, 0);
+    add(L1_VIBRATO_RATE, "Vib Rate",  "L1 MOD", 0, 15, 8);
+    add(L1_VIBRATO_DEPTH,"Vib Depth", "L1 MOD", 0, 15, 0);
 
     for (int i = 0; i < 8; ++i)
     {
         add(L1_DCO_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 1 DCO Env", 0, 15, 8);
+            "L1 DCO Env", 0, 15, 8);
         add(L1_DCO_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 1 DCO Env", 0, 15, 0);
+            "L1 DCO Env", 0, 15, 0);
     }
-    add(L1_DCO_ENV_LOOP, "Loop", "Line 1 DCO Env", 0, 3, 0, loopModes);
+    add(L1_DCO_ENV_LOOP, "Loop", "L1 DCO Env", 0, 3, 0, loopModes);
 
     // Brass ENS.1 DCA Line 1: attack/decay to zero (sustain at stage 4 = 0)
     static constexpr int kDca1Rates[]  = { 12, 5, 12, 9, 8, 8, 8, 8 };
@@ -436,12 +436,12 @@ void CZ101Profile::buildParameterList()
     for (int i = 0; i < 8; ++i)
     {
         add(L1_DCA_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 1 DCA Env", 0, 15, kDca1Rates[i]);
+            "L1 DCA Env", 0, 15, kDca1Rates[i]);
         add(L1_DCA_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 1 DCA Env", 0, 15, kDca1Levels[i]);
+            "L1 DCA Env", 0, 15, kDca1Levels[i]);
     }
-    add(L1_DCA_ENV_LOOP, "Loop",      "Line 1 DCA Env", 0, 3, 0, loopModes);
-    add(L1_DCA_KEY_TRACK,"Vel Track", "Line 1 DCA Env", 0, 7, 2);
+    add(L1_DCA_ENV_LOOP, "Loop",      "L1 DCA Env", 0, 3, 0, loopModes);
+    add(L1_DCA_KEY_TRACK,"Vel Track", "L1 DCA Env", 0, 7, 2);
 
     // Line 1 DCW (phase-distortion waveshaper) envelope — controls tone color over time
     // Brass ENS.1 approximation: bright attack, moderate sustain
@@ -450,24 +450,24 @@ void CZ101Profile::buildParameterList()
     for (int i = 0; i < 8; ++i)
     {
         add(L1_DCW_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 1 DCW Env", 0, 15, kDcw1Rates[i]);
+            "L1 DCW Env", 0, 15, kDcw1Rates[i]);
         add(L1_DCW_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 1 DCW Env", 0, 15, kDcw1Levels[i]);
+            "L1 DCW Env", 0, 15, kDcw1Levels[i]);
     }
-    add(L1_DCW_ENV_LOOP, "Loop", "Line 1 DCW Env", 0, 3, 0, loopModes);
+    add(L1_DCW_ENV_LOOP, "Loop", "L1 DCW Env", 0, 3, 0, loopModes);
 
-    add(L2_DCO_WAVE,    "Waveform",   "Line 2 DCO", 0, 7, 0, dcoWaves);
-    add(L2_DCO_OCTAVE,  "Octave",     "Line 2 DCO", 0, 2, 1, { "16'","8'","4'" });
-    add(L2_KEY_TRACK,   "Key Track",  "Line 2 DCO", 0, 1, 1, { "Off","On" });
+    add(L2_DCO_WAVE,    "Waveform",   "L2 OSC", 0, 7, 0, dcoWaves);
+    add(L2_DCO_OCTAVE,  "Octave",     "L2 OSC", 0, 2, 1, { "16'","8'","4'" });
+    add(L2_KEY_TRACK,   "Key Track",  "L2 OSC", 0, 1, 1, { "Off","On" });
 
     for (int i = 0; i < 8; ++i)
     {
         add(L2_DCO_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 2 DCO Env", 0, 15, 8);
+            "L2 DCO Env", 0, 15, 8);
         add(L2_DCO_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 2 DCO Env", 0, 15, 0);
+            "L2 DCO Env", 0, 15, 0);
     }
-    add(L2_DCO_ENV_LOOP, "Loop", "Line 2 DCO Env", 0, 3, 0, loopModes);
+    add(L2_DCO_ENV_LOOP, "Loop", "L2 DCO Env", 0, 3, 0, loopModes);
 
     // Brass ENS.1 DCA Line 2: full sustain approximation (Sus=Stage1 → hold L=15 through stage 4)
     static constexpr int kDca2Rates[]  = { 12, 8, 8, 8, 5, 12, 9, 8 };
@@ -475,12 +475,12 @@ void CZ101Profile::buildParameterList()
     for (int i = 0; i < 8; ++i)
     {
         add(L2_DCA_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 2 DCA Env", 0, 15, kDca2Rates[i]);
+            "L2 DCA Env", 0, 15, kDca2Rates[i]);
         add(L2_DCA_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 2 DCA Env", 0, 15, kDca2Levels[i]);
+            "L2 DCA Env", 0, 15, kDca2Levels[i]);
     }
-    add(L2_DCA_ENV_LOOP, "Loop",      "Line 2 DCA Env", 0, 3, 0, loopModes);
-    add(L2_DCA_KEY_TRACK,"Vel Track", "Line 2 DCA Env", 0, 7, 2);
+    add(L2_DCA_ENV_LOOP, "Loop",      "L2 DCA Env", 0, 3, 0, loopModes);
+    add(L2_DCA_KEY_TRACK,"Vel Track", "L2 DCA Env", 0, 7, 2);
 
     // Line 2 DCW envelope — sustained at full level to match Brass ENS.1 Line 2 behaviour
     static constexpr int kDcw2Rates[]  = { 8, 8, 8, 8, 6, 8, 8, 8 };
@@ -488,31 +488,31 @@ void CZ101Profile::buildParameterList()
     for (int i = 0; i < 8; ++i)
     {
         add(L2_DCW_ENV_R1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Rate",
-            "Line 2 DCW Env", 0, 15, kDcw2Rates[i]);
+            "L2 DCW Env", 0, 15, kDcw2Rates[i]);
         add(L2_DCW_ENV_L1 + i * 2, juce::String("Stage ") + juce::String(i + 1) + " Level",
-            "Line 2 DCW Env", 0, 15, kDcw2Levels[i]);
+            "L2 DCW Env", 0, 15, kDcw2Levels[i]);
     }
-    add(L2_DCW_ENV_LOOP, "Loop", "Line 2 DCW Env", 0, 3, 0, loopModes);
+    add(L2_DCW_ENV_LOOP, "Loop", "L2 DCW Env", 0, 3, 0, loopModes);
 
-    add(LINE_SELECT,  "Line Select", "Global", 0, 2,  2, { "Line 1","Line 2","Both" });
-    add(DETUNE_SIGN,  "Det. Sign",  "Global", 0, 1,  0, { "+","-" });
-    add(DETUNE_OCT,   "Det. Oct",   "Global", 0, 3,  0, { "0","1","2","3" });
-    add(DETUNE_NOTE,  "Det. Note",  "Global", 0, 11, 7);
+    add(LINE_SELECT,  "Line Select", "Mode",   0, 2,  2, { "Line 1","Line 2","Both" });
+    add(DETUNE_SIGN,  "Det. Sign",   "Detune", 0, 1,  0, { "+","-" });
+    add(DETUNE_OCT,   "Det. Oct",    "Detune", 0, 3,  0, { "0","1","2","3" });
+    add(DETUNE_NOTE,  "Det. Note",   "Detune", 0, 11, 7);
 }
 
 std::vector<juce::String> CZ101Profile::getSections() const
 {
-    return { "Line 1 DCO","Line 1 DCO Env","Line 1 DCW Env","Line 1 DCA Env",
-             "Line 2 DCO","Line 2 DCO Env","Line 2 DCW Env","Line 2 DCA Env",
-             "Global" };
+    return { "L1 OSC", "L1 MOD", "L1 DCO Env", "L1 DCW Env", "L1 DCA Env",
+             "L2 OSC", "L2 DCO Env", "L2 DCW Env", "L2 DCA Env",
+             "Mode", "Detune" };
 }
 
 std::vector<PageDef> CZ101Profile::getPages() const
 {
     return {
-        { "Line 1", { "Line 1 DCO", "Line 1 DCO Env", "Line 1 DCW Env", "Line 1 DCA Env" } },
-        { "Line 2", { "Line 2 DCO", "Line 2 DCO Env", "Line 2 DCW Env", "Line 2 DCA Env" } },
-        { "Global", { "Global" } },
+        { "L1", { "L1 OSC", "L1 MOD", "L1 DCO Env", "L1 DCW Env", "L1 DCA Env" } },
+        { "L2", { "L2 OSC", "L2 DCO Env", "L2 DCW Env", "L2 DCA Env" } },
+        { "Global", { "Mode", "Detune" } },
     };
 }
 

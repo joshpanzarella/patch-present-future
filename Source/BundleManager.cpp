@@ -1,38 +1,12 @@
 #include "BundleManager.h"
+#include "AppIdentity.h"
+#include "FileUtils.h"
 
 namespace
 {
-juce::String sanitizeBundleName(const juce::String& s)
-{
-    return s.replaceCharacters("/\\:*?\"<>|", "_________");
-}
-
 juce::String makeTimestamp()
 {
     return juce::Time::getCurrentTime().formatted("%Y-%m-%dT%H:%M:%S");
-}
-
-juce::String makeDefinitionId(const SynthProfile& profile)
-{
-    juce::String raw = profile.getManufacturer() + "." + profile.getName();
-    juce::String result;
-    bool lastWasSeparator = false;
-
-    for (const auto c : raw.toLowerCase())
-    {
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
-        {
-            result << juce::String::charToString(c);
-            lastWasSeparator = false;
-        }
-        else if (!lastWasSeparator)
-        {
-            result << ".";
-            lastWasSeparator = true;
-        }
-    }
-
-    return result.trimCharactersAtEnd(".").trimCharactersAtStart(".");
 }
 
 juce::var stringVarMapToVar(const std::map<juce::String, juce::var>& map)
@@ -398,9 +372,13 @@ std::optional<ManifestBundle> parseBundle(const juce::var& value)
 InstrumentDefinitionSnapshot buildDefinitionSnapshot(const SynthProfile& profile)
 {
     InstrumentDefinitionSnapshot definition;
-    definition.id = makeDefinitionId(profile);
+    definition.id = profile.getDefinitionId();
     definition.displayName = profile.getName();
     definition.manufacturer = profile.getManufacturer();
+    definition.kind = profile.hasTransportAdapter() ? "hardware" : "definition";
+    definition.capabilities.parameterImport = true;
+    definition.capabilities.parameterExport = true;
+    definition.capabilities.midiLearn = true;
 
     for (const auto& page : profile.getPages())
     {
@@ -433,19 +411,30 @@ InstrumentDefinitionSnapshot buildDefinitionSnapshot(const SynthProfile& profile
 
 BundleManager::BundleManager()
 {
+    AppIdentity::migrateLegacySubdirectoryIfNeeded("Bundles");
+    AppIdentity::migrateLegacySubdirectoryIfNeeded("Definitions");
     getBundlesDirectory().createDirectory();
+    getDefinitionsDirectory().createDirectory();
 }
 
 juce::File BundleManager::getBundlesDirectory() const
 {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-               .getChildFile("patch present future")
-               .getChildFile("Bundles");
+    return AppIdentity::getAppDataRoot().getChildFile("Bundles");
 }
 
 juce::File BundleManager::getBundleFile(const juce::String& name) const
 {
-    return getBundlesDirectory().getChildFile(sanitizeBundleName(name) + ".pbundle.json");
+    return getBundlesDirectory().getChildFile(sanitizeFilename(name) + ".pbundle.json");
+}
+
+juce::File BundleManager::getDefinitionsDirectory() const
+{
+    return AppIdentity::getAppDataRoot().getChildFile("Definitions");
+}
+
+juce::File BundleManager::getDefinitionFile(const juce::String& id) const
+{
+    return getDefinitionsDirectory().getChildFile(sanitizeFilename(id) + ".pdef.json");
 }
 
 bool BundleManager::saveBundle(const ManifestBundle& bundle)
@@ -467,6 +456,54 @@ std::optional<ManifestBundle> BundleManager::loadBundleFile(const juce::File& fi
     return parseBundle(juce::JSON::parse(file.loadFileAsString()));
 }
 
+bool BundleManager::saveDefinition(const InstrumentDefinitionSnapshot& definition) const
+{
+    if (definition.id.isEmpty())
+        return false;
+
+    auto file = getDefinitionFile(definition.id);
+    file.getParentDirectory().createDirectory();
+    return file.replaceWithText(juce::JSON::toString(toVar(definition), true));
+}
+
+std::optional<InstrumentDefinitionSnapshot> BundleManager::loadDefinition(const juce::String& id) const
+{
+    return loadDefinitionFile(getDefinitionFile(id));
+}
+
+std::optional<InstrumentDefinitionSnapshot> BundleManager::loadDefinitionFile(const juce::File& file) const
+{
+    if (!file.existsAsFile())
+        return std::nullopt;
+
+    auto parsed = juce::JSON::parse(file.loadFileAsString());
+    if (!parsed.isObject())
+        return std::nullopt;
+
+    auto definition = parseDefinition(parsed);
+    if (definition.schema != "patch-present/instrument-definition-v1")
+        return std::nullopt;
+
+    if (definition.id.isEmpty())
+        definition.id = makeStableDefinitionId(definition.manufacturer, definition.displayName);
+
+    if (definition.displayName.isEmpty() || definition.parameters.empty())
+        return std::nullopt;
+
+    return definition;
+}
+
+std::vector<InstrumentDefinitionSnapshot> BundleManager::loadAllDefinitions() const
+{
+    std::vector<InstrumentDefinitionSnapshot> definitions;
+    auto files = getDefinitionsDirectory().findChildFiles(juce::File::findFiles, false, "*.pdef.json");
+    files.sort();
+    for (const auto& file : files)
+        if (auto definition = loadDefinitionFile(file))
+            definitions.push_back(std::move(*definition));
+    return definitions;
+}
+
 juce::StringArray BundleManager::getAllBundleNames() const
 {
     juce::StringArray names;
@@ -475,6 +512,11 @@ juce::StringArray BundleManager::getAllBundleNames() const
     for (const auto& file : files)
         names.add(file.getFileNameWithoutExtension().upToLastOccurrenceOf(".pbundle", false, false));
     return names;
+}
+
+InstrumentDefinitionSnapshot BundleManager::buildDefinitionSnapshot(const SynthProfile& profile) const
+{
+    return ::buildDefinitionSnapshot(profile);
 }
 
 ManifestBundle BundleManager::buildSynthPresetBundle(const juce::String& bundleName,
@@ -489,7 +531,7 @@ ManifestBundle BundleManager::buildSynthPresetBundle(const juce::String& bundleN
     bundle.updatedAt = bundle.createdAt;
     bundle.definitions.push_back(buildDefinitionSnapshot(profile));
 
-    const auto definitionId = makeDefinitionId(profile);
+    const auto definitionId = profile.getDefinitionId();
     for (const auto& preset : presets)
     {
         BundleEntry entry;
@@ -503,12 +545,12 @@ ManifestBundle BundleManager::buildSynthPresetBundle(const juce::String& bundleN
 
         BundleParameterState state;
         for (const auto& [id, value] : preset.parameters)
-            state.values[juce::String(id)] = value;
+            state.values[profile.encodeParameterId(id)] = value;
         if (preset.midiMappings.has_value())
         {
             std::map<juce::String, juce::var> mappings;
             for (const auto& [paramId, cc] : *preset.midiMappings)
-                mappings[juce::String(paramId)] = cc;
+                mappings[profile.encodeParameterId(paramId)] = cc;
             state.midiMappings = std::move(mappings);
         }
         entry.preset.parameterState = std::move(state);
@@ -524,6 +566,19 @@ bool BundleManager::exportSynthPresetBundle(const juce::String& bundleName,
                                             const SynthProfile& profile)
 {
     return saveBundle(buildSynthPresetBundle(bundleName, author, presets, profile));
+}
+
+bool BundleManager::exportProfileDefinition(const SynthProfile& profile) const
+{
+    return saveDefinition(buildDefinitionSnapshot(profile));
+}
+
+bool BundleManager::installDefinitionFile(const juce::File& file) const
+{
+    auto definition = loadDefinitionFile(file);
+    if (!definition.has_value())
+        return false;
+    return saveDefinition(*definition);
 }
 
 int BundleManager::importBundleAsPresets(const ManifestBundle& bundle,
@@ -543,6 +598,10 @@ int BundleManager::importBundleAsPresets(const ManifestBundle& bundle,
             ? entry.device.displayName
             : entry.device.definitionId;
 
+        auto* profile = SynthProfileRegistry::getInstance().getProfileByDefinitionId(entry.device.definitionId);
+        if (profile == nullptr && preset.synthName.isNotEmpty())
+            profile = SynthProfileRegistry::getInstance().getProfile(preset.synthName);
+
         bool compatible = true;
         for (const auto& [paramId, value] : entry.preset.parameterState->values)
         {
@@ -551,7 +610,14 @@ int BundleManager::importBundleAsPresets(const ManifestBundle& bundle,
                 compatible = false;
                 break;
             }
-            preset.parameters[paramId.getIntValue()] = static_cast<int>(value);
+            const auto decodedParamId = profile != nullptr ? profile->decodeParameterId(paramId)
+                                                           : decodeNumericParameterId(paramId);
+            if (!decodedParamId.has_value())
+            {
+                compatible = false;
+                break;
+            }
+            preset.parameters[*decodedParamId] = static_cast<int>(value);
         }
 
         if (!compatible)
@@ -567,7 +633,14 @@ int BundleManager::importBundleAsPresets(const ManifestBundle& bundle,
                     compatible = false;
                     break;
                 }
-                mappings[paramId.getIntValue()] = static_cast<int>(cc);
+                const auto decodedParamId = profile != nullptr ? profile->decodeParameterId(paramId)
+                                                               : decodeNumericParameterId(paramId);
+                if (!decodedParamId.has_value())
+                {
+                    compatible = false;
+                    break;
+                }
+                mappings[*decodedParamId] = static_cast<int>(cc);
             }
 
             if (!compatible)

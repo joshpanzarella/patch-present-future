@@ -115,9 +115,14 @@ public:
     bool saveBundle(const ManifestBundle& bundle);
     std::optional<ManifestBundle> loadBundle(const juce::String& name) const;
     std::optional<ManifestBundle> loadBundleFile(const juce::File& file) const;
+    bool saveDefinition(const InstrumentDefinitionSnapshot& definition) const;
+    std::optional<InstrumentDefinitionSnapshot> loadDefinition(const juce::String& id) const;
+    std::optional<InstrumentDefinitionSnapshot> loadDefinitionFile(const juce::File& file) const;
+    std::vector<InstrumentDefinitionSnapshot> loadAllDefinitions() const;
 
     juce::StringArray getAllBundleNames() const;
 
+    InstrumentDefinitionSnapshot buildDefinitionSnapshot(const SynthProfile& profile) const;
     ManifestBundle buildSynthPresetBundle(const juce::String& bundleName,
                                           const juce::String& author,
                                           const std::vector<Preset>& presets,
@@ -127,6 +132,8 @@ public:
                                  const juce::String& author,
                                  const std::vector<Preset>& presets,
                                  const SynthProfile& profile);
+    bool exportProfileDefinition(const SynthProfile& profile) const;
+    bool installDefinitionFile(const juce::File& file) const;
 
     int importBundleAsPresets(const ManifestBundle& bundle,
                               PresetManager& presetManager) const;
@@ -134,4 +141,6 @@ public:
 private:
     juce::File getBundlesDirectory() const;
     juce::File getBundleFile(const juce::String& name) const;
+    juce::File getDefinitionsDirectory() const;
+    juce::File getDefinitionFile(const juce::String& id) const;
 };

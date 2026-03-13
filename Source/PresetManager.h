@@ -21,7 +21,7 @@ struct Preset
 // ----------------------------------------------------------------------------
 // PresetManager
 // Saves and loads presets as JSON files under the user's application data dir:
-//   <AppData>/patch present future/Presets/<SynthName>/<PresetName>.json
+//   <AppData>/patch-preset-future/Presets/<SynthName>/<PresetName>.json
 // ----------------------------------------------------------------------------
 class PresetManager
 {
@@ -65,7 +65,9 @@ public:
 
 private:
     juce::File getPresetsDirectory() const;
+    juce::File getLegacyPresetsDirectory() const;
     juce::File getPresetFile(const juce::String& synthName,
                              const juce::String& folder,
                              const juce::String& name) const;
+    void migrateLegacyPresetsIfNeeded() const;
 };

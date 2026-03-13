@@ -5,6 +5,28 @@
 #include <map>
 #include <functional>
 
+enum class ControlCardSizePreset
+{
+    extraSmall,
+    small,
+    medium,
+    large,
+    extraLarge
+};
+
+struct ControlCardLayoutMetrics
+{
+    int controlW;
+    int controlH;
+    int sectionHeaderH;
+    int sectionPad;
+    int pagePad;
+    int lfoPreviewH;
+    int envelopePreviewH;
+};
+
+ControlCardLayoutMetrics getCurrentControlCardLayoutMetrics();
+
 // ----------------------------------------------------------------------------
 // ParameterControl
 // One knob (rotary slider) or selector (combo box) for a single parameter.
@@ -32,10 +54,6 @@ public:
     void resized() override;
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
-
-    // Dimensions used by SectionBlock for layout
-    static constexpr int CTRL_W = 112;
-    static constexpr int CTRL_H = 136;
 
 private:
     static bool usesBinarySwitchStyle(const juce::StringArray& labels);
@@ -104,6 +122,11 @@ private:
     float getNormalisedValue(const Binding& binding, float fallback = 0.0f) const;
     void timerCallback() override;
 
+    // Accumulated animation phase — advanced by timerCallback() so it never
+    // jumps when the rate parameter changes mid-animation.
+    float animPhase = 0.0f;
+    double lastTimestampMs = -1.0;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LFOScopePreview)
 };
 
@@ -116,12 +139,17 @@ class EnvelopePreview : public juce::Component
 public:
     explicit EnvelopePreview(const std::vector<ParameterDef>& defs);
 
+    std::function<void(int paramId, int value)> onParameterChanged;
+
     bool isConfigured() const;
     void updateParameter(int paramId, int value);
 
     static constexpr int HEIGHT = 168;
 
     void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     struct Binding
@@ -144,6 +172,12 @@ private:
     static int getStageIndex(const juce::String& name, const juce::String& suffix);
     static juce::String getBindingLabel(const Binding& binding);
     static float getNormalisedValue(const Binding& binding, float fallback = 0.0f);
+    static int valueFromNormalised(const Binding& binding, float normalised);
+
+    juce::Rectangle<float> getPlotBounds() const;
+    juce::Array<juce::Point<float>> buildNodePoints() const;
+    void applyAdsrDrag(const juce::Point<float>& position);
+    void applyStagedDrag(const juce::Point<float>& position);
 
     Mode mode = Mode::none;
     Binding attack;
@@ -154,6 +188,7 @@ private:
     std::array<Binding, 8> stageRates;
     std::array<Binding, 8> stageLevels;
     int stageCount = 0;
+    int activeHandleIndex = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EnvelopePreview)
 };
@@ -197,8 +232,9 @@ private:
     // Choose a sensible column count based on number of params.
     static int bestCols(int n);
 
-    static constexpr int HEADER_H = 34;
-    static constexpr int PAD      = 14;
+    // Extra pixels added below the card shape so the drop shadow has room to
+    // render without being clipped by the component boundary.
+    static constexpr int CARD_SHADOW_BOTTOM_BLEED = 4;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SectionBlock)
 };
@@ -226,6 +262,9 @@ public:
     void setMidiMappings(const std::map<int,int>& paramToCC);
 
     // Reflows blocks to wrap within getWidth(); updates own height.
+    juce::Rectangle<int> getPreferredUnwrappedBounds() const;
+    juce::Rectangle<int> getLayoutBoundsForWidth(int pageWidth) const;
+    juce::Rectangle<int> getCurrentLayoutBounds() const;
     void resized() override;
     void paint(juce::Graphics&) override;
 
@@ -233,8 +272,8 @@ private:
     juce::OwnedArray<SectionBlock>  blocks;
     std::map<int, SectionBlock*>    paramToBlock;
 
-    static constexpr int BLOCK_GAP = 0;
-    static constexpr int PAGE_PAD  = 2;
+    static constexpr int BLOCK_GAP_X = 8;
+    static constexpr int BLOCK_GAP_Y = 4;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPageComponent)
 };
@@ -251,6 +290,7 @@ public:
     ParameterPanel();
 
     std::function<void(int paramId, int value)> onParameterChanged;
+    std::function<void()> onRequestFitWindow;
 
     // Fired when a control is clicked while learn mode is active.
     std::function<void(int paramId)> onLearnClicked;
@@ -270,17 +310,28 @@ public:
 
     // Push CC indicator dots to every control (call after rebuild or assignment).
     void setMidiMappings(const std::map<int,int>& paramToCC);
+    juce::Rectangle<int> getPreferredContentBounds(int maxPanelWidth = 0,
+                                                   int maxPanelHeight = 0) const;
 
     void resized() override;
     void paint(juce::Graphics&) override;
 
 private:
+    void applyCardSizePreset(ControlCardSizePreset preset);
+    void syncVisiblePageLearnMode(int newTabIndex = -1);
+    static int comboIdForPreset(ControlCardSizePreset preset);
+    static ControlCardSizePreset presetFromComboId(int comboId);
+
     std::unique_ptr<juce::TabbedComponent>   tabs;
     juce::OwnedArray<juce::Viewport>         viewports;
     juce::OwnedArray<SynthPageComponent>     pages;
     std::map<int, SynthPageComponent*>       paramToPage;
 
     juce::Label emptyLabel;
+    juce::ComboBox cardSizeCombo;
+    juce::TextButton fitButton;
+    bool        learnModeActive = false;
+    int         activeLearnPageIndex = -1;
     bool        controlsEnabled = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ParameterPanel)

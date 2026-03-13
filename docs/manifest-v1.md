@@ -1,7 +1,7 @@
 # Patch Manifest V1
 
 This document defines a practical first version of a portable preset/state
-format for `patch present future`.
+format for `patch->preset->future.`.
 
 The goal is not to publish a universal standard on day one. The goal is to
 define a stable internal format that can later be opened up for hardware
@@ -391,5 +391,5 @@ Build V1 as:
 - hardware-first adapters
 - plugin opaque-state support later
 
-That is enough to turn `patch present future` from a synth editor into a portable state
+That is enough to turn `patch->preset->future.` from a synth editor into a portable state
 library without overcommitting to a public standard too early.

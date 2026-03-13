@@ -7,10 +7,50 @@
 #include "PresetManager.h"
 #include "SynthProfile.h"
 #include "UI/ConnectionPanel.h"
+#include "UI/PatchBaseLookAndFeel.h"
 #include "UI/ParameterPanel.h"
 #include "UI/PresetPanel.h"
 #include "UI/MidiMonitorPanel.h"
 #include <map>
+
+class PresetResizeHandle : public juce::Component
+{
+public:
+    std::function<void()> onDragStarted;
+    std::function<void(int totalDeltaX)> onDragged;
+
+    PresetResizeHandle()
+    {
+        setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto bounds = getLocalBounds().toFloat();
+        const auto centreX = bounds.getCentreX();
+        const auto accent = juce::Colour(PatchBaseLookAndFeel::activeTheme.cardDivider);
+        g.setColour(accent.darker(0.6f).withAlpha(0.36f));
+        g.drawLine(centreX + 1.0f, bounds.getY() + 10.0f, centreX + 1.0f, bounds.getBottom() - 10.0f, 1.0f);
+        g.setColour(accent.withAlpha(0.92f));
+        g.drawLine(centreX, bounds.getY() + 10.0f, centreX, bounds.getBottom() - 10.0f, 1.0f);
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        dragStartX = event.getScreenX();
+        if (onDragStarted)
+            onDragStarted();
+    }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (onDragged)
+            onDragged(event.getScreenX() - dragStartX);
+    }
+
+private:
+    int dragStartX = 0;
+};
 
 // ----------------------------------------------------------------------------
 // MainComponent
@@ -50,7 +90,9 @@ private:
     void onPresetLoaded(const Preset& preset);
     void sendParameterChange(int paramId, int value);
     void requestDump();
+    void fitWindowToControls();
     void clearAllMidiLearn();
+    void refreshInteractionState();
     void mouseUp(const juce::MouseEvent& event) override;
 
     // Called from parameterPanel.onLearnClicked.
@@ -79,6 +121,7 @@ private:
     ConnectionPanel  connectionPanel  { connectionManager };
     ParameterPanel   parameterPanel;
     PresetPanel      presetPanel      { presetManager, bundleManager };
+    PresetResizeHandle presetResizeHandle;
     MidiMonitorPanel midiMonitor;
 
     juce::TextButton learnToggle   { "midi learn" };
@@ -89,10 +132,18 @@ private:
     bool             czSendPending          = false;
     int              presetSendGeneration   = 0;
     int              globalSendGeneration   = 0;
+    int              presetPanelWidth       = 224;
+    int              presetPanelWidthAtDragStart = 224;
 
-    static constexpr int CONNECTION_PANEL_H = 62;
-    static constexpr int PRESET_PANEL_W     = 224;
-    static constexpr int MONITOR_PANEL_H    = 176;
+    static constexpr int CONNECTION_PANEL_H          = 62;
+    static constexpr int MONITOR_PANEL_H             = 176;
+    static constexpr int PRESET_PANEL_MIN_W          = 180;
+    static constexpr int PRESET_PANEL_MAX_W          = 420;
+    static constexpr int PRESET_RESIZER_W            = 8;
+    static constexpr int KIWI_GLOBAL_DEBOUNCE_MS     = 90;  // coalesce rapid Kiwi global SysEx writes
+    static constexpr int CZ101_TONE_DEBOUNCE_MS      = 80;  // rate-limit CZ-101 tone dumps
+    static constexpr int PRESET_SEND_INITIAL_DELAY_MS = 20; // first param fires after this offset
+    static constexpr int PRESET_SEND_STEP_MS          = 10; // spacing between successive param sends
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

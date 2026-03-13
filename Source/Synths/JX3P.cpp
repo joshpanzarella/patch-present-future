@@ -541,10 +541,9 @@ void JX3PProfile::buildParameterList()
 {
     auto add = [&](int id, const char* name, const char* section,
                    int mn, int mx, int def,
-                   juce::StringArray labels = {},
-                   std::function<juce::String(int)> displayText = {})
+                   juce::StringArray labels = {})
     {
-        params.push_back({ id, name, section, mn, mx, def, labels, std::move(displayText) });
+        params.push_back({ id, name, section, mn, mx,  def, labels });
     };
 
     static const juce::StringArray kLFOSrc   { "LFO 1", "LFO 2", "LFO 3" };
@@ -605,35 +604,12 @@ void JX3PProfile::buildParameterList()
     static const juce::StringArray kWaveBoard {
         "None", "Kiwi-PW v1", "Kiwi-PW v2", "Reserved"
     };
-    const auto formatSignedSemitones = [](int value)
-    {
-        const int semitones = value - 12;
-        return juce::String(semitones > 0 ? "+" : "") + juce::String(semitones) + "st";
-    };
-    const auto formatSignedCents = [](int value)
-    {
-        const int cents = value - 50;
-        return juce::String(cents > 0 ? "+" : "") + juce::String(cents) + "c";
-    };
-    const auto formatApproxHz = [](int value, int maxValue)
-    {
-        const double norm = juce::jlimit(0.0, 1.0, (double) value / juce::jmax(1, maxValue));
-        const double hz = 20.0 * std::pow(1000.0, norm);
-        if (hz >= 1000.0)
-            return "~" + juce::String(hz / 1000.0, hz >= 10000.0 ? 0 : 1) + "k";
-        return "~" + juce::String((int) std::round(hz)) + "hz";
-    };
-    const auto formatMasterTune = [](int value)
-    {
-        const int cents = value - 64;
-        return juce::String(cents > 0 ? "+" : "") + juce::String(cents) + "c";
-    };
 
     // ---- DCO-1 ----
     add(CC_DCO1_RANGE,   "Range",        "DCO-1", 0, 2,  1, { "16'", "8'", "4'" });
     add(CC_DCO1_WAVE,    "Wave",         "DCO-1", 0, 5,  1,
         { "Saw", "Pulse", "Square", "Saw+Pulse", "Saw+Sq", "Saw+P+Sq" });
-    add(CC_DCO1_TUNE,    "Coarse Tune",  "DCO-1", 0, 24, 12, {}, formatSignedSemitones);
+    add(CC_DCO1_TUNE,    "Coarse Tune",  "DCO-1", 0, 24, 12);
     add(CC_DCO1_LFO,     "LFO Depth",   "DCO-1", 0, 127, 0);
     add(CC_DCO1_LFO_SRC, "LFO Source",  "DCO-1", 0, 2,  0, kLFOSrc);
     add(CC_DCO1_ENV,     "ENV Depth",   "DCO-1", 0, 127, 0);
@@ -648,8 +624,8 @@ void JX3PProfile::buildParameterList()
     add(CC_DCO2_RANGE,   "Range",        "DCO-2", 0, 2,  1, { "16'", "8'", "4'" });
     add(CC_DCO2_WAVE,    "Wave",         "DCO-2", 0, 6,  1,
         { "Saw", "Pulse", "Square", "Noise", "Saw+Pulse", "Saw+Sq", "Saw+P+Sq" });
-    add(CC_DCO2_TUNE,    "Coarse Tune",  "DCO-2", 0, 24, 12, {}, formatSignedSemitones);
-    add(CC_DCO2_FINE,    "Fine Tune",    "DCO-2", 0, 100, 50, {}, formatSignedCents);
+    add(CC_DCO2_TUNE,    "Coarse Tune",  "DCO-2", 0, 24, 12);
+    add(CC_DCO2_FINE,    "Fine Tune",    "DCO-2", 0, 100, 50);
     add(CC_DCO2_LFO,     "LFO Depth",   "DCO-2", 0, 127, 0);
     add(CC_DCO2_LFO_SRC, "LFO Source",  "DCO-2", 0, 2,  0, kLFOSrc);
     add(CC_DCO2_ENV,     "ENV Depth",   "DCO-2", 0, 127, 0);
@@ -672,7 +648,7 @@ void JX3PProfile::buildParameterList()
 
     // ---- VCF ----
     add(CC_VCF_HPF,      "HPF",         "VCF", 0, 127, 0);
-    add(CC_VCF_CUTOFF,   "Cutoff",      "VCF", 0, 127, 80, {}, [formatApproxHz](int value) { return formatApproxHz(value, 127); });
+    add(CC_VCF_CUTOFF,   "Cutoff",      "VCF", 0, 127, 80);
     add(CC_VCF_RES,      "Resonance",   "VCF", 0, 127, 0);
     add(CC_VCF_LFO,      "LFO Depth",  "VCF", 0, 127, 0);
     add(CC_VCF_LFO_SRC,  "LFO Source", "VCF", 0, 2,  0, kLFOSrc);
@@ -757,7 +733,7 @@ void JX3PProfile::buildParameterList()
     add(0x3006, "Soft Through", "Global", 0, 3,  1,  kSoftThru);
     add(0x3007, "Clock Out",    "Global", 0, 1,  0,  kOnOff);
     add(0x3008, "Clock Source", "Global", 0, 1,  0,  kClkSrc);
-    add(0x3009, "Master Tune",  "Global", 0, 127, 64, {}, formatMasterTune);
+    add(0x3009, "Master Tune",  "Global", 0, 127, 64);
     add(0x300A, "Clock Disp",   "Global", 0, 1,  0,  kOnOff);
     add(0x300B, "Guitar Mode",  "Global", 0, 10, 0,  kGuitarMode);
     add(0x300D, "Wave Board",   "Global", 0, 3,  2,  kWaveBoard);
@@ -791,8 +767,7 @@ std::vector<PageDef> JX3PProfile::getPages() const
 {
     return {
         { "Oscillators",  { "DCO-1", "DCO-2", "Mix" } },
-        { "Filter",       { "VCF" } },
-        { "Amp",          { "VCA" } },
+        { "Filter & Amp", { "VCF", "VCA" } },
         { "Envelopes",    { "ENV 1", "ENV 2", "ENV 3" } },
         { "Modulation",   { "LFO 1", "LFO 2", "LFO 3", "Chorus" } },
         { "Performance",  { "Voice", "Arp/Seq" } },
@@ -1074,16 +1049,8 @@ juce::MidiMessage JX3PProfile::buildParameterChange(int paramId, int value,
     if (paramId >= 0x3000 && paramId <= 0x30FF)
     {
         const uint8_t globalOff = static_cast<uint8_t>(paramId & 0xFF);
-        const int midiChannel = juce::jlimit(1, 16, deviceId + 1);
-
-        // The Kiwi exposes Master Fine Tune as live MIDI CC 118 ($76). Avoid the
-        // stored global write path here because it can leave the synth
-        // unresponsive to further tune changes in-session.
-        if (globalOff == 0x09)
-            return juce::MidiMessage::controllerEvent(midiChannel, 0x76,
-                                                      juce::jlimit(0, 127, value));
         uint8_t rawByte = static_cast<uint8_t>(juce::jlimit(0, 127, value));
-        // MIDI In Channel: encode omni bit (value 16 -> byte 0x10)
+        // MIDI In Channel: encode omni bit (value 16 → byte 0x10)
         if (globalOff == 0x00)
             rawByte = (value == 16) ? 0x10 : static_cast<uint8_t>(value & 0x0F);
         const uint8_t data[] = {

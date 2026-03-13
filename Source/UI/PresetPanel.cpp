@@ -234,6 +234,8 @@ void PresetPanel::showContextMenu(int row)
 
     menu.addSeparator();
     menu.addItem(10, "export synth bundle...");
+    menu.addItem(11, "export instrument definition");
+    menu.addItem(12, "import instrument definition...");
 
     const auto bundleNames = bundleManager.getAllBundleNames();
     if (bundleNames.isEmpty())
@@ -344,6 +346,63 @@ void PresetPanel::showContextMenu(int row)
                         juce::AlertWindow::InfoIcon, "export bundle",
                         "saved bundle \"" + bundleName + "\".", "ok");
                 }), true);
+        }
+        else if (result == 11)
+        {
+            auto* profile = SynthProfileRegistry::getInstance().getProfile(safeThis->selectedSynth());
+            if (profile == nullptr)
+            {
+                juce::AlertWindow::showMessageBoxAsync(
+                    juce::AlertWindow::WarningIcon, "export definition",
+                    "could not resolve the selected synth profile.", "ok");
+                return;
+            }
+
+            if (!safeThis->bundleManager.exportProfileDefinition(*profile))
+            {
+                juce::AlertWindow::showMessageBoxAsync(
+                    juce::AlertWindow::WarningIcon, "export definition",
+                    "could not save the instrument definition to disk.", "ok");
+                return;
+            }
+
+            if (safeThis->onDefinitionsChanged)
+                safeThis->onDefinitionsChanged();
+
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::AlertWindow::InfoIcon, "export definition",
+                "saved the instrument definition for \"" + safeThis->selectedSynth() + "\".", "ok");
+        }
+        else if (result == 12)
+        {
+            safeThis->activeFileChooser = std::make_unique<juce::FileChooser>("import instrument definition", juce::File{}, "*.pdef.json");
+            auto chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+            safeThis->activeFileChooser->launchAsync(chooserFlags,
+                [safeThis](const juce::FileChooser& chooser)
+                {
+                    if (safeThis == nullptr)
+                        return;
+
+                    const auto resultFile = chooser.getResult();
+                    safeThis->activeFileChooser.reset();
+                    if (resultFile == juce::File{})
+                        return;
+
+                    if (!safeThis->bundleManager.installDefinitionFile(resultFile))
+                    {
+                        juce::AlertWindow::showMessageBoxAsync(
+                            juce::AlertWindow::WarningIcon, "import definition",
+                            "could not load the selected instrument definition file.", "ok");
+                        return;
+                    }
+
+                    if (safeThis->onDefinitionsChanged)
+                        safeThis->onDefinitionsChanged();
+
+                    juce::AlertWindow::showMessageBoxAsync(
+                        juce::AlertWindow::InfoIcon, "import definition",
+                        "installed instrument definition \"" + resultFile.getFileName() + "\".", "ok");
+                });
         }
         else if (result >= 200 && result < 200 + bundleNames.size())
         {

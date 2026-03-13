@@ -83,12 +83,14 @@ ConnectionPanel::ConnectionPanel(ConnectionManager& cm)
 
     synthCombo.onChange = [this]()
     {
+        refreshTransportUi();
         if (onSynthChanged)
             onSynthChanged(getSelectedProfile());
     };
 
     buildSynthCombo();
     refreshDeviceLists();
+    refreshTransportUi();
 
     connectionManager.addListener(this);
 }
@@ -140,13 +142,23 @@ void ConnectionPanel::refreshDeviceLists()
 
 void ConnectionPanel::buildSynthCombo()
 {
+    const auto previous = synthCombo.getText();
     synthCombo.clear(juce::dontSendNotification);
     const auto names = SynthProfileRegistry::getInstance().getProfileNames();
     for (int i = 0; i < names.size(); ++i)
         synthCombo.addItem(names[i], i + 1);
 
-    if (synthCombo.getNumItems() > 0)
-        synthCombo.setSelectedItemIndex(0, juce::dontSendNotification);
+    if (synthCombo.getNumItems() <= 0)
+        return;
+
+    const int previousIndex = names.indexOf(previous);
+    synthCombo.setSelectedItemIndex(previousIndex >= 0 ? previousIndex : 0, juce::dontSendNotification);
+}
+
+void ConnectionPanel::refreshSynthProfiles()
+{
+    buildSynthCombo();
+    refreshTransportUi();
 }
 
 // ----------------------------------------------------------------------------
@@ -168,11 +180,35 @@ void ConnectionPanel::connectionStatusChanged(ConnectionManager::Status newStatu
     updateStatus(connected, connected ? buildConnectionSummary() : juce::String{});
 
     connectButton.setButtonText(connected ? "disconnect" : "connect");
-    keyboardCombo.setEnabled(!connected);
-    inputCombo.setEnabled(!connected);
-    outputCombo.setEnabled(!connected);
-    refreshButton.setEnabled(!connected);
-    deviceIdSpinner.setEnabled(!connected);
+    refreshTransportUi();
+}
+
+void ConnectionPanel::refreshTransportUi()
+{
+    const auto* profile = getSelectedProfile();
+    const bool hasTransport = (profile != nullptr && profile->hasTransportAdapter());
+
+    if (connected)
+    {
+        keyboardCombo.setEnabled(false);
+        inputCombo.setEnabled(false);
+        outputCombo.setEnabled(false);
+        refreshButton.setEnabled(false);
+        deviceIdSpinner.setEnabled(false);
+        connectButton.setEnabled(true);
+        connectButton.setTooltip(connectionSummary.isNotEmpty() ? connectionSummary : "disconnect");
+        return;
+    }
+
+    keyboardCombo.setEnabled(hasTransport);
+    inputCombo.setEnabled(hasTransport);
+    outputCombo.setEnabled(hasTransport);
+    refreshButton.setEnabled(hasTransport);
+    deviceIdSpinner.setEnabled(hasTransport);
+    connectButton.setEnabled(hasTransport);
+
+    if (!hasTransport && profile != nullptr)
+        connectButton.setTooltip("definition-only profile: ui and presets work offline, but no live transport adapter is installed yet");
 }
 
 void ConnectionPanel::updateStatus(bool isConnected, const juce::String& detail)

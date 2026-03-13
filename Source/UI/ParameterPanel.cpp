@@ -1,6 +1,67 @@
 #include "ParameterPanel.h"
 #include "PatchBaseLookAndFeel.h"
 
+namespace
+{
+ControlCardSizePreset gControlCardSizePreset = ControlCardSizePreset::medium;
+constexpr int kPageInset = 8;
+constexpr int kControlTileGap = 2;
+
+class ParameterTabbedComponent : public juce::TabbedComponent
+{
+public:
+    using juce::TabbedComponent::TabbedComponent;
+
+    std::function<void(int, const juce::String&)> onCurrentTabChanged;
+
+    void currentTabChanged(int newCurrentTabIndex, const juce::String& newCurrentTabName) override
+    {
+        juce::TabbedComponent::currentTabChanged(newCurrentTabIndex, newCurrentTabName);
+        if (onCurrentTabChanged)
+            onCurrentTabChanged(newCurrentTabIndex, newCurrentTabName);
+    }
+};
+
+ControlCardLayoutMetrics getMetricsForPreset(ControlCardSizePreset preset)
+{
+    switch (preset)
+    {
+        case ControlCardSizePreset::extraSmall: return { 92, 114, 30, 10, 2, 252, 132 };
+        case ControlCardSizePreset::small:      return { 102, 124, 32, 12, 2, 294, 150 };
+        case ControlCardSizePreset::medium:     return { 112, 136, 34, 14, 2, 336, 168 };
+        case ControlCardSizePreset::large:      return { 124, 150, 36, 16, 4, 378, 188 };
+        case ControlCardSizePreset::extraLarge: return { 138, 166, 38, 18, 4, 430, 212 };
+    }
+
+    return { 112, 136, 34, 14, 2, 336, 168 };
+}
+}
+
+ControlCardLayoutMetrics getCurrentControlCardLayoutMetrics()
+{
+    return getMetricsForPreset(gControlCardSizePreset);
+}
+
+int getPageLeadingPad(const ControlCardLayoutMetrics& metrics)
+{
+    return metrics.pagePad + kPageInset;
+}
+
+int getPageTrailingPad(const ControlCardLayoutMetrics& metrics)
+{
+    return metrics.pagePad + kPageInset;
+}
+
+int getPageTopPad(const ControlCardLayoutMetrics& metrics)
+{
+    return metrics.pagePad + kPageInset;
+}
+
+int getPageBottomPad(const ControlCardLayoutMetrics& metrics)
+{
+    return metrics.pagePad + kPageInset;
+}
+
 // ============================================================================
 // ParameterControl
 // ============================================================================
@@ -46,13 +107,6 @@ ParameterControl::ParameterControl(const ParameterDef& def)
         binarySwitchStyle = true;
         discreteLabels = def.valueLabels;
         discreteValue = juce::jlimit(def.minValue, def.maxValue, def.defaultValue);
-
-        valueLabel.setText(discreteLabels[discreteValue], juce::dontSendNotification);
-        valueLabel.setFont(PatchBaseLookAndFeel::makeTrackedFont(juce::FontOptions(10.5f).withStyle("Bold")));
-        valueLabel.setJustificationType(juce::Justification::centred);
-        valueLabel.setColour(juce::Label::textColourId,
-                             juce::Colour(PatchBaseLookAndFeel::COL_TEXT));
-        addAndMakeVisible(valueLabel);
     }
     else
     {
@@ -94,7 +148,6 @@ void ParameterControl::setValue(int value, bool notify)
     else if (binarySwitchStyle)
     {
         discreteValue = juce::jlimit(0, discreteLabels.size() - 1, value);
-        valueLabel.setText(discreteLabels[discreteValue], juce::dontSendNotification);
         repaint();
 
         if (notify && onChanged)
@@ -127,7 +180,6 @@ void ParameterControl::resized()
     }
     else if (binarySwitchStyle)
     {
-        valueLabel.setBounds(b.removeFromBottom(16));
         binarySwitchBounds = b.withSizeKeepingCentre(26, 54).translated(0, -1);
     }
     else if (comboBox)
@@ -139,6 +191,9 @@ void ParameterControl::resized()
 
 void ParameterControl::setLearnMode(bool active)
 {
+    if (learnModeActive == active)
+        return;
+
     learnModeActive = active;
     if (slider)   slider->setInterceptsMouseClicks(!active, !active);
     if (comboBox) comboBox->setInterceptsMouseClicks(!active, !active);
@@ -185,11 +240,14 @@ void ParameterControl::mouseDown(const juce::MouseEvent& e)
 
 void ParameterControl::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced(2.0f);
+    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
     const bool comboStyle = (comboBox != nullptr);
     const float outerRadius = comboStyle ? 9.0f : 7.0f;
     const auto alpha = isEnabled() ? 1.0f : 0.4f;
-    const auto tileSurface = juce::Colour(PatchBaseLookAndFeel::COL_PANEL).brighter(0.08f).withAlpha(alpha);
+    const auto& th = PatchBaseLookAndFeel::activeTheme;
+    const auto tileSurface = PatchBaseLookAndFeel::debugLayerOverlayEnabled()
+        ? PatchBaseLookAndFeel::getDebugLayerColour(PatchBaseLookAndFeel::DebugLayer::controlTile).withAlpha(alpha)
+        : juce::Colour(th.knobFace).brighter(0.04f).withAlpha(alpha);
     const auto tileBorder = juce::Colour(PatchBaseLookAndFeel::COL_BORDER).withAlpha(0.55f * alpha);
 
     if (comboStyle)
@@ -252,7 +310,7 @@ void ParameterControl::paint(juce::Graphics& g)
         auto switchArea = binarySwitchBounds.toFloat();
         auto plate = switchArea.expanded(8.0f, 7.0f);
         auto ledBounds = juce::Rectangle<float>(10.0f, 10.0f)
-            .withCentre({ plate.getRight() + 12.0f, plate.getCentreY() });
+            .withCentre({ plate.getCentreX(), plate.getBottom() + 14.0f });
 
         g.setColour(juce::Colour(0xFF0A0C0D).withAlpha(alpha));
         g.fillRoundedRectangle(plate, 10.0f);
@@ -283,10 +341,6 @@ void ParameterControl::paint(juce::Graphics& g)
         }
         g.setColour(juce::Colours::white.withAlpha((isOn ? 0.38f : 0.10f) * alpha));
         g.fillEllipse(ledBounds.removeFromTop(4).removeFromLeft(4));
-
-        valueLabel.setColour(juce::Label::textColourId,
-                             juce::Colour(isOn ? PatchBaseLookAndFeel::activeTheme.arcAccent
-                                               : PatchBaseLookAndFeel::COL_TEXT_DIM));
     }
 
     // Yellow dot in top-right corner when a CC is assigned
@@ -298,6 +352,8 @@ void ParameterControl::paint(juce::Graphics& g)
         g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT));
         g.fillEllipse(x, y, dotSize, dotSize);
     }
+
+    PatchBaseLookAndFeel::drawDebugLayerLabel(g, bounds, PatchBaseLookAndFeel::DebugLayer::controlTile);
 }
 
 // ============================================================================
@@ -407,6 +463,17 @@ void LFOScopePreview::timerCallback()
     if (!isShowing())
         return;
 
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    if (lastTimestampMs >= 0.0)
+    {
+        const float deltaT = (float)((nowMs - lastTimestampMs) * 0.001);
+        const float rateNorm = getNormalisedValue(rate, 0.4f);
+        const float animSpeed = 0.3f + rateNorm * 1.5f; // rad/sec, scales with rate
+        animPhase = std::fmod(animPhase + deltaT * animSpeed,
+                              juce::MathConstants<float>::twoPi);
+    }
+    lastTimestampMs = nowMs;
+
     repaint();
 }
 
@@ -425,7 +492,10 @@ void LFOScopePreview::updateAnimationState()
     if (isConfigured() && isShowing())
     {
         if (!isTimerRunning())
+        {
+            lastTimestampMs = -1.0; // reset so the first tick doesn't produce a stale delta
             startTimerHz(36);
+        }
     }
     else
     {
@@ -471,21 +541,27 @@ void LFOScopePreview::paint(juce::Graphics& g)
     const float delayNorm = getNormalisedValue(delay, 0.0f);
     const int waveIndex = juce::jmax(0, waveform.value);
     const int numSamples = juce::jmax(128, (int) std::ceil(width * 4.0f));
-    const double nowSeconds = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    const float cyclesAcross = 0.35f + rateNorm * 2.4f;
-    const float sweepPhase = std::fmod((float) (nowSeconds * (0.06 + rateNorm * 0.28)), 1.0f);
+    const float cyclesAcross = 1.0f + rateNorm * 4.0f; // [1, 5] cycles across the view
+    const float phaseOffset = animPhase;
+    const float delayStartNorm = juce::jlimit(0.0f, 0.88f, delayNorm * 0.7f);
+    const float delayStartX = plot.getX() + delayStartNorm * width;
+
+    if (delayNorm > 0.001f)
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.16f));
+        g.fillRoundedRectangle(juce::Rectangle<float>(plot.getX(), plot.getY(),
+                                                      delayStartX - plot.getX(), plot.getHeight()), 3.0f);
+        g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_TEXT_DIM).withAlpha(0.35f));
+        g.drawLine(delayStartX, plot.getY(), delayStartX, plot.getBottom(), 1.0f);
+    }
 
     for (int i = 0; i < numSamples; ++i)
     {
         const float xNorm = (float)i / (float)(numSamples - 1);
         const float x = plot.getX() + xNorm * width;
-        const float cyclePhase = xNorm * juce::MathConstants<float>::twoPi * cyclesAcross;
+        const float cyclePhase = xNorm * juce::MathConstants<float>::twoPi * cyclesAcross + phaseOffset;
         const float sample = sampleWave(waveIndex, cyclePhase);
-
-        // Delay preview: slower fade-in means the modulation ramps up later.
-        const float rampSpan = 0.08f + delayNorm * 0.72f;
-        const float envelope = juce::jlimit(0.0f, 1.0f, xNorm / rampSpan);
-        const float y = plot.getCentreY() - sample * envelope * (height * 0.38f);
+        const float y = plot.getCentreY() - sample * (height * 0.38f);
 
         if (i == 0) path.startNewSubPath(x, y);
         else        path.lineTo(x, y);
@@ -495,12 +571,6 @@ void LFOScopePreview::paint(juce::Graphics& g)
     g.strokePath(path, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT));
     g.strokePath(path, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    const float sweepX = plot.getX() + sweepPhase * width;
-    g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT).withAlpha(0.10f));
-    g.fillRoundedRectangle(juce::Rectangle<float>(sweepX - 6.0f, plot.getY(), 12.0f, plot.getHeight()), 4.0f);
-    g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT).withAlpha(0.42f));
-    g.drawLine(sweepX, plot.getY(), sweepX, plot.getBottom(), 1.0f);
 }
 
 // ============================================================================
@@ -568,13 +638,28 @@ bool EnvelopePreview::matchesName(const juce::String& name,
 
 int EnvelopePreview::getStageIndex(const juce::String& name, const juce::String& suffix)
 {
-    if (!name.startsWithIgnoreCase("stage ") || !name.endsWithIgnoreCase(suffix))
-        return -1;
+    const auto tokens = juce::StringArray::fromTokens(name, " ", {});
+    for (int i = 0; i < tokens.size(); ++i)
+    {
+        if (!tokens[i].equalsIgnoreCase(suffix))
+            continue;
 
-    auto middle = name.fromFirstOccurrenceOf("stage ", false, false)
-                     .upToLastOccurrenceOf(" " + suffix, false, false)
-                     .trim();
-    return middle.getIntValue() - 1;
+        if (i + 1 < tokens.size())
+        {
+            const int nextIndex = tokens[i + 1].getIntValue();
+            if (nextIndex > 0)
+                return nextIndex - 1;
+        }
+
+        if (i - 1 >= 0)
+        {
+            const int previousIndex = tokens[i - 1].getIntValue();
+            if (previousIndex > 0)
+                return previousIndex - 1;
+        }
+    }
+
+    return -1;
 }
 
 juce::String EnvelopePreview::getBindingLabel(const Binding& binding)
@@ -593,6 +678,95 @@ float EnvelopePreview::getNormalisedValue(const Binding& binding, float fallback
         return fallback;
     return juce::jlimit(0.0f, 1.0f,
                         (float) (binding.value - binding.minValue) / (float) (binding.maxValue - binding.minValue));
+}
+
+int EnvelopePreview::valueFromNormalised(const Binding& binding, float normalised)
+{
+    if (binding.paramId < 0 || binding.maxValue <= binding.minValue)
+        return binding.value;
+
+    const float clamped = juce::jlimit(0.0f, 1.0f, normalised);
+    return juce::roundToInt(juce::jmap(clamped,
+                                       (float) binding.minValue,
+                                       (float) binding.maxValue));
+}
+
+juce::Rectangle<float> EnvelopePreview::getPlotBounds() const
+{
+    auto content = getLocalBounds().reduced(10, 6);
+    content.removeFromTop(16);
+    content.removeFromBottom(14);
+    return content.toFloat();
+}
+
+juce::Array<juce::Point<float>> EnvelopePreview::buildNodePoints() const
+{
+    juce::Array<juce::Point<float>> points;
+
+    const auto plot = getPlotBounds();
+    const float left = plot.getX();
+    const float right = plot.getRight();
+    const float top = plot.getY() + 2.0f;
+    const float bottom = plot.getBottom() - 3.0f;
+    const float width = juce::jmax(1.0f, plot.getWidth());
+    const float height = juce::jmax(1.0f, bottom - top);
+
+    if (mode == Mode::adsr)
+    {
+        const float attackNorm = getNormalisedValue(attack, 0.2f);
+        const float decayNorm = getNormalisedValue(decay, 0.4f);
+        const float sustainNorm = getNormalisedValue(sustain, 0.7f);
+        const float releaseNorm = getNormalisedValue(release, 0.3f);
+
+        const float attackW = width * (0.015f + std::pow(attackNorm, 1.85f) * 0.285f);
+        const float decayW = width * (0.015f + std::pow(decayNorm, 1.7f) * 0.225f);
+        const float releaseW = width * (0.015f + std::pow(releaseNorm, 1.8f) * 0.285f);
+        const float sustainW = juce::jmax(width * 0.08f, width - attackW - decayW - releaseW);
+
+        const float peakY = top;
+        const float sustainY = bottom - sustainNorm * height;
+        const float attackX = left + attackW;
+        const float decayX = attackX + decayW;
+        const float sustainX = decayX + sustainW;
+
+        points.add({ left, bottom });
+        points.add({ attackX, peakY });
+        points.add({ decayX, sustainY });
+        points.add({ sustainX, sustainY });
+        points.add({ right, bottom });
+    }
+    else if (mode == Mode::staged)
+    {
+        float totalWeight = 0.0f;
+        for (int i = 0; i < stageCount; ++i)
+        {
+            const auto& rate = stageRates[(size_t) i];
+            const float rateNorm = getNormalisedValue(rate, 0.5f);
+            totalWeight += 0.04f + std::pow(1.0f - rateNorm, 2.15f) * 1.85f;
+        }
+        totalWeight = juce::jmax(0.001f, totalWeight);
+
+        float x = left;
+        points.add({ x, bottom });
+
+        for (int i = 0; i < stageCount; ++i)
+        {
+            const auto& rate = stageRates[(size_t) i];
+            const auto& level = stageLevels[(size_t) i];
+            const float rateNorm = getNormalisedValue(rate, 0.5f);
+            const float rateWeight = 0.04f + std::pow(1.0f - rateNorm, 2.15f) * 1.85f;
+            const float stageW = width * (rateWeight / totalWeight);
+            const float targetY = bottom - getNormalisedValue(level, 0.0f) * height;
+
+            x = juce::jmin(right, x + stageW);
+            points.add({ x, targetY });
+        }
+
+        if (points.getLast().x < right)
+            points.add({ right, points.getLast().y });
+    }
+
+    return points;
 }
 
 void EnvelopePreview::updateParameter(int paramId, int value)
@@ -621,6 +795,145 @@ void EnvelopePreview::updateParameter(int paramId, int value)
 
     if (changed)
         repaint();
+}
+
+void EnvelopePreview::mouseDown(const juce::MouseEvent& event)
+{
+    activeHandleIndex = -1;
+
+    const auto nodes = buildNodePoints();
+    if (nodes.isEmpty())
+        return;
+
+    float bestDistance = 14.0f;
+    for (int i = 0; i < nodes.size(); ++i)
+    {
+        const float distance = nodes.getReference(i).getDistanceFrom(event.position);
+        if (distance <= bestDistance)
+        {
+            bestDistance = distance;
+            activeHandleIndex = i;
+        }
+    }
+}
+
+void EnvelopePreview::mouseDrag(const juce::MouseEvent& event)
+{
+    if (activeHandleIndex < 0)
+        return;
+
+    if (mode == Mode::adsr)
+        applyAdsrDrag(event.position);
+    else if (mode == Mode::staged)
+        applyStagedDrag(event.position);
+}
+
+void EnvelopePreview::mouseUp(const juce::MouseEvent&)
+{
+    activeHandleIndex = -1;
+}
+
+void EnvelopePreview::applyAdsrDrag(const juce::Point<float>& position)
+{
+    if (activeHandleIndex <= 0 || activeHandleIndex >= 4)
+        return;
+
+    const auto plot = getPlotBounds();
+    const float left = plot.getX();
+    const float right = plot.getRight();
+    const float top = plot.getY() + 2.0f;
+    const float bottom = plot.getBottom() - 3.0f;
+    const float width = juce::jmax(1.0f, plot.getWidth());
+    const float height = juce::jmax(1.0f, bottom - top);
+
+    const auto nodes = buildNodePoints();
+    if (nodes.size() < 5)
+        return;
+
+    const float attackX = nodes[1].x;
+    const float decayX = nodes[2].x;
+    const float sustainX = nodes[3].x;
+    auto pushValue = [this](Binding& binding, int value)
+    {
+        const int clamped = juce::jlimit(binding.minValue, binding.maxValue, value);
+        if (binding.paramId >= 0 && binding.value != clamped)
+        {
+            binding.value = clamped;
+            if (onParameterChanged)
+                onParameterChanged(binding.paramId, clamped);
+        }
+    };
+
+    if (activeHandleIndex == 1)
+    {
+        const float clampedX = juce::jlimit(left + width * 0.003f, decayX - width * 0.03f, position.x);
+        const float attackNorm = std::pow(juce::jlimit(0.0f, 1.0f, (clampedX - left) / (width * 0.285f)), 1.0f / 1.85f);
+        pushValue(attack, valueFromNormalised(attack, attackNorm));
+    }
+    else if (activeHandleIndex == 2)
+    {
+        const float clampedX = juce::jlimit(attackX + width * 0.02f, sustainX - width * 0.06f, position.x);
+        const float decaySpan = juce::jmax(1.0f, width * 0.225f);
+        const float decayNorm = std::pow(juce::jlimit(0.0f, 1.0f, (clampedX - attackX) / decaySpan), 1.0f / 1.7f);
+        const float sustainNorm = juce::jlimit(0.0f, 1.0f, (bottom - position.y) / height);
+        pushValue(decay, valueFromNormalised(decay, decayNorm));
+        pushValue(sustain, valueFromNormalised(sustain, sustainNorm));
+    }
+    else if (activeHandleIndex == 3)
+    {
+        const float clampedX = juce::jlimit(decayX + width * 0.08f, right - width * 0.003f, position.x);
+        const float releaseSpan = juce::jmax(1.0f, width * 0.285f);
+        const float releaseWidth = juce::jlimit(0.0f, releaseSpan, right - clampedX);
+        const float releaseNorm = std::pow(juce::jlimit(0.0f, 1.0f, releaseWidth / releaseSpan), 1.0f / 1.8f);
+        const float sustainNorm = juce::jlimit(0.0f, 1.0f, (bottom - position.y) / height);
+        pushValue(release, valueFromNormalised(release, releaseNorm));
+        pushValue(sustain, valueFromNormalised(sustain, sustainNorm));
+    }
+}
+
+void EnvelopePreview::applyStagedDrag(const juce::Point<float>& position)
+{
+    if (activeHandleIndex <= 0 || activeHandleIndex > stageCount)
+        return;
+
+    const auto plot = getPlotBounds();
+    const float right = plot.getRight();
+    const float top = plot.getY() + 2.0f;
+    const float bottom = plot.getBottom() - 3.0f;
+    const float width = juce::jmax(1.0f, plot.getWidth());
+    const float height = juce::jmax(1.0f, bottom - top);
+
+    const int stageIndex = activeHandleIndex - 1;
+    auto points = buildNodePoints();
+    if (points.size() <= stageIndex + 1)
+        return;
+
+    const float prevX = points[stageIndex].x;
+    const float nextX = (stageIndex + 2 < points.size()) ? points[stageIndex + 2].x : right;
+    const float clampedX = juce::jlimit(prevX + width * 0.01f, nextX - width * 0.01f, position.x);
+    const float clampedY = juce::jlimit(top, bottom, position.y);
+
+    auto pushValue = [this](Binding& binding, int value)
+    {
+        const int clamped = juce::jlimit(binding.minValue, binding.maxValue, value);
+        if (binding.paramId >= 0 && binding.value != clamped)
+        {
+            binding.value = clamped;
+            if (onParameterChanged)
+                onParameterChanged(binding.paramId, clamped);
+        }
+    };
+
+    if (stageIndex < stageCount && stageIndex < (int) stageRates.size())
+    {
+        const float availableStageWidth = juce::jmax(width * 0.04f, nextX - prevX - width * 0.02f);
+        const float stageWidthNorm = juce::jlimit(0.0f, 1.0f,
+                                                  (clampedX - prevX - width * 0.01f) / availableStageWidth);
+        const float rateNorm = 1.0f - std::pow(stageWidthNorm, 1.0f / 2.15f);
+        pushValue(stageRates[(size_t) stageIndex], valueFromNormalised(stageRates[(size_t) stageIndex], rateNorm));
+        const float levelNorm = juce::jlimit(0.0f, 1.0f, (bottom - clampedY) / height);
+        pushValue(stageLevels[(size_t) stageIndex], valueFromNormalised(stageLevels[(size_t) stageIndex], levelNorm));
+    }
 }
 
 void EnvelopePreview::paint(juce::Graphics& g)
@@ -673,10 +986,10 @@ void EnvelopePreview::paint(juce::Graphics& g)
         const float sustainNorm = getNormalisedValue(sustain, 0.7f);
         const float releaseNorm = getNormalisedValue(release, 0.3f);
 
-        const float attackW = width * (0.10f + attackNorm * 0.22f);
-        const float decayW = width * (0.10f + decayNorm * 0.18f);
-        const float releaseW = width * (0.10f + releaseNorm * 0.22f);
-        const float sustainW = juce::jmax(width * 0.12f, width - attackW - decayW - releaseW);
+        const float attackW = width * (0.015f + std::pow(attackNorm, 1.85f) * 0.285f);
+        const float decayW = width * (0.015f + std::pow(decayNorm, 1.7f) * 0.225f);
+        const float releaseW = width * (0.015f + std::pow(releaseNorm, 1.8f) * 0.285f);
+        const float sustainW = juce::jmax(width * 0.08f, width - attackW - decayW - releaseW);
 
         const float peakY = top;
         const float sustainY = bottom - sustainNorm * height;
@@ -713,7 +1026,8 @@ void EnvelopePreview::paint(juce::Graphics& g)
         for (int i = 0; i < stageCount; ++i)
         {
             const auto& rate = stageRates[(size_t) i];
-            totalWeight += 0.55f + (1.0f - getNormalisedValue(rate, 0.5f)) * 1.25f;
+            const float rateNorm = getNormalisedValue(rate, 0.5f);
+            totalWeight += 0.04f + std::pow(1.0f - rateNorm, 2.15f) * 1.85f;
         }
         totalWeight = juce::jmax(0.001f, totalWeight);
 
@@ -728,7 +1042,8 @@ void EnvelopePreview::paint(juce::Graphics& g)
         {
             const auto& rate = stageRates[(size_t) i];
             const auto& level = stageLevels[(size_t) i];
-            const float rateWeight = 0.55f + (1.0f - getNormalisedValue(rate, 0.5f)) * 1.25f;
+            const float rateNorm = getNormalisedValue(rate, 0.5f);
+            const float rateWeight = 0.04f + std::pow(1.0f - rateNorm, 2.15f) * 1.85f;
             const float stageW = width * (rateWeight / totalWeight);
             const float targetY = bottom - getNormalisedValue(level, 0.0f) * height;
 
@@ -774,21 +1089,36 @@ void EnvelopePreview::paint(juce::Graphics& g)
     g.strokePath(path, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     // Node markers make the envelope feel more like a plotted response graph.
-    juce::Path::Iterator it(path);
-    juce::Array<juce::Point<float>> nodes;
-    while (it.next())
-    {
-        if (it.elementType == juce::Path::Iterator::PathElementType::startNewSubPath
-            || it.elementType == juce::Path::Iterator::PathElementType::lineTo)
-            nodes.add({ it.x1, it.y1 });
-    }
+    const auto nodes = buildNodePoints();
 
-    for (const auto& node : nodes)
+    for (int i = 0; i < nodes.size(); ++i)
     {
+        const auto& node = nodes.getReference(i);
+        const bool active = (i == activeHandleIndex);
+        const bool stagedNode = (mode == Mode::staged && i > 0);
+        const float nodeRadius = 3.6f;
+
+        if (active)
+        {
+            g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT).withAlpha(stagedNode ? 0.18f : 0.14f));
+            g.fillEllipse(node.x - nodeRadius - (stagedNode ? 4.0f : 5.0f),
+                          node.y - nodeRadius - (stagedNode ? 4.0f : 5.0f),
+                          (nodeRadius + (stagedNode ? 4.0f : 5.0f)) * 2.0f,
+                          (nodeRadius + (stagedNode ? 4.0f : 5.0f)) * 2.0f);
+        }
+
         g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_PANEL_DARK));
-        g.fillEllipse(node.x - 3.6f, node.y - 3.6f, 7.2f, 7.2f);
+        g.fillEllipse(node.x - nodeRadius, node.y - nodeRadius,
+                      nodeRadius * 2.0f, nodeRadius * 2.0f);
         g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_ACCENT));
-        g.drawEllipse(node.x - 3.6f, node.y - 3.6f, 7.2f, 7.2f, 1.2f);
+        g.drawEllipse(node.x - nodeRadius, node.y - nodeRadius,
+                      nodeRadius * 2.0f, nodeRadius * 2.0f, active ? 1.6f : 1.2f);
+        if (active)
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.22f));
+            g.drawEllipse(node.x - nodeRadius - 1.8f, node.y - nodeRadius - 1.8f,
+                          nodeRadius * 2.0f + 3.6f, nodeRadius * 2.0f + 3.6f, 1.0f);
+        }
     }
 }
 
@@ -822,6 +1152,12 @@ SectionBlock::SectionBlock(const juce::String& sectionTitle,
         auto preview = std::make_unique<EnvelopePreview>(defs);
         if (preview->isConfigured())
         {
+            preview->onParameterChanged = [this](int pid, int val)
+            {
+                updateParameter(pid, val);
+                if (onChanged)
+                    onChanged(pid, val);
+            };
             envelopePreview = std::move(preview);
             addAndMakeVisible(*envelopePreview);
         }
@@ -852,40 +1188,46 @@ SectionBlock::SectionBlock(const juce::String& sectionTitle,
 
 int SectionBlock::preferredWidth() const
 {
-    return numCols * ParameterControl::CTRL_W + 2 * PAD;
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    const int gaps = juce::jmax(0, numCols - 1) * kControlTileGap;
+    return numCols * metrics.controlW + gaps + 2 * metrics.sectionPad;
 }
 
 int SectionBlock::preferredHeight() const
 {
+    const auto metrics = getCurrentControlCardLayoutMetrics();
     const int rows = (controls.size() + numCols - 1) / numCols;
-    const int previewH = lfoScope ? LFOScopePreview::HEIGHT
-                                  : envelopePreview ? EnvelopePreview::HEIGHT
+    const int previewH = lfoScope ? metrics.lfoPreviewH
+                                  : envelopePreview ? metrics.envelopePreviewH
                                                     : 0;
-    const int scopeH = previewH > 0 ? (previewH + PAD) : 0;
-    return HEADER_H + scopeH + rows * ParameterControl::CTRL_H + PAD;
+    const int scopeH = previewH > 0 ? (previewH + metrics.sectionPad) : 0;
+    const int gaps = juce::jmax(0, rows - 1) * kControlTileGap;
+    return metrics.sectionHeaderH + scopeH + rows * metrics.controlH + gaps
+         + metrics.sectionPad + CARD_SHADOW_BOTTOM_BLEED;
 }
 
 void SectionBlock::resized()
 {
-    const int previewH = lfoScope ? LFOScopePreview::HEIGHT
-                                  : envelopePreview ? EnvelopePreview::HEIGHT
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    const int previewH = lfoScope ? metrics.lfoPreviewH
+                                  : envelopePreview ? metrics.envelopePreviewH
                                                     : 0;
     if (lfoScope)
-        lfoScope->setBounds(PAD, HEADER_H + 6,
-                            getWidth() - PAD * 2, LFOScopePreview::HEIGHT);
+        lfoScope->setBounds(metrics.sectionPad, metrics.sectionHeaderH + 6,
+                            getWidth() - metrics.sectionPad * 2, metrics.lfoPreviewH);
     else if (envelopePreview)
-        envelopePreview->setBounds(PAD, HEADER_H + 6,
-                                   getWidth() - PAD * 2, EnvelopePreview::HEIGHT);
+        envelopePreview->setBounds(metrics.sectionPad, metrics.sectionHeaderH + 6,
+                                   getWidth() - metrics.sectionPad * 2, metrics.envelopePreviewH);
 
-    const int controlsY = HEADER_H + (previewH > 0 ? previewH + PAD : 0);
+    const int controlsY = metrics.sectionHeaderH + (previewH > 0 ? previewH + metrics.sectionPad : 0);
     for (int i = 0; i < controls.size(); ++i)
     {
         const int col = i % numCols;
         const int row = i / numCols;
-        controls[i]->setBounds(PAD + col * ParameterControl::CTRL_W,
-                               controlsY + row * ParameterControl::CTRL_H,
-                               ParameterControl::CTRL_W,
-                               ParameterControl::CTRL_H);
+        controls[i]->setBounds(metrics.sectionPad + col * (metrics.controlW + kControlTileGap),
+                               controlsY + row * (metrics.controlH + kControlTileGap),
+                               metrics.controlW,
+                               metrics.controlH);
     }
 }
 
@@ -908,6 +1250,9 @@ void SectionBlock::setControlsEnabled(bool enabled)
 
 void SectionBlock::setLearnMode(bool active)
 {
+    if (learnModeActive == active)
+        return;
+
     learnModeActive = active;
     for (auto* ctrl : controls)
         ctrl->setLearnMode(active);
@@ -925,7 +1270,21 @@ void SectionBlock::setMidiMappings(const std::map<int,int>& paramToCC)
 
 void SectionBlock::paint(juce::Graphics& g)
 {
-    const auto cardBounds = getLocalBounds().toFloat().reduced(6.0f, 6.0f);
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    constexpr float cardInsetTop = 3.0f;
+    constexpr float cardInsetSide = 3.0f;
+    constexpr float cardInsetBottom = 3.0f;
+
+    // Asymmetric inset: sides are kept tight so adjacent cards sit closer together,
+    // while the extra bottom bleed still leaves room for the elevated shadow.
+    // the drop shadows have room to render without being clipped by the component edge.
+    // Asymmetric inset: top/sides use a small trim, bottom uses trim + CARD_SHADOW_BOTTOM_BLEED so
+    // the drop shadows have room to render without being clipped by the component edge.
+    const auto lb = getLocalBounds().toFloat();
+    const auto cardBounds = lb.withTrimmedTop(cardInsetTop)
+                              .withTrimmedLeft(cardInsetSide)
+                              .withTrimmedRight(cardInsetSide)
+                              .withTrimmedBottom(cardInsetBottom + CARD_SHADOW_BOTTOM_BLEED);
 
     // Material elevation — ambient shadow (wide, soft) + key shadow (tight, offset)
     juce::Path cardShape;
@@ -937,7 +1296,9 @@ void SectionBlock::paint(juce::Graphics& g)
 
     // Card surface — slightly elevated from background, no border
     const auto& th = PatchBaseLookAndFeel::activeTheme;
-    g.setColour(juce::Colour(th.cardSurface).brighter(learnModeActive ? 0.10f : 0.0f));
+    g.setColour(PatchBaseLookAndFeel::debugLayerOverlayEnabled()
+                    ? PatchBaseLookAndFeel::getDebugLayerColour(PatchBaseLookAndFeel::DebugLayer::controlGroupCard)
+                    : juce::Colour(th.cardSurface).brighter(learnModeActive ? 0.10f : 0.0f));
     g.fillRoundedRectangle(cardBounds, 12.0f);
 
     // Top-edge specular highlight (simulates light hitting the raised surface)
@@ -946,13 +1307,18 @@ void SectionBlock::paint(juce::Graphics& g)
                cardBounds.getRight() - 14.0f, cardBounds.getY() + 0.75f, 1.0f);
 
     // Title — accent coloured, clean, no divider line
+    const auto titleBounds = juce::Rectangle<int>((int)cardBounds.getX() + metrics.sectionPad,
+                                                  (int)cardBounds.getY(),
+                                                  (int)cardBounds.getWidth() - metrics.sectionPad * 2,
+                                                  metrics.sectionHeaderH);
+    g.setFont(PatchBaseLookAndFeel::makeTrackedFont(juce::FontOptions(13.5f).withStyle("Bold")));
+    g.setColour(juce::Colours::black.withAlpha(0.38f));
+    g.drawText(title.toUpperCase(), titleBounds.translated(0, 1),
+               juce::Justification::centredLeft, true);
     g.setColour(learnModeActive
                     ? juce::Colour(PatchBaseLookAndFeel::COL_TEXT)
                     : juce::Colour(th.cardTitle));
-    g.setFont(PatchBaseLookAndFeel::makeTrackedFont(juce::FontOptions(13.5f).withStyle("Bold")));
-    g.drawText(title.toUpperCase(),
-               (int)cardBounds.getX() + PAD, (int)cardBounds.getY(),
-               (int)cardBounds.getWidth() - PAD * 2, HEADER_H,
+    g.drawText(title.toUpperCase(), titleBounds,
                juce::Justification::centredLeft, true);
 
     if (learnModeActive)
@@ -967,6 +1333,8 @@ void SectionBlock::paint(juce::Graphics& g)
         g.setFont(PatchBaseLookAndFeel::makeTrackedFont(juce::FontOptions(9.5f).withStyle("Bold")));
         g.drawText("learn", badge.toNearestInt(), juce::Justification::centred, true);
     }
+
+    PatchBaseLookAndFeel::drawDebugLayerLabel(g, cardBounds, PatchBaseLookAndFeel::DebugLayer::controlGroupCard, true);
 }
 
 // ============================================================================
@@ -1004,11 +1372,16 @@ void SynthPageComponent::setSections(
 // Wrapping flow layout — called whenever our width changes.
 void SynthPageComponent::resized()
 {
-    const int availW = getWidth() - 2 * PAGE_PAD;
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    const int leadingPad = getPageLeadingPad(metrics);
+    const int trailingPad = getPageTrailingPad(metrics);
+    const int topPad = getPageTopPad(metrics);
+    const int bottomPad = getPageBottomPad(metrics);
+    const int availW = getWidth() - leadingPad - trailingPad;
     if (availW <= 0 || blocks.isEmpty()) return;
 
-    int x = PAGE_PAD;
-    int y = PAGE_PAD;
+    int x = leadingPad;
+    int y = topPad;
     int rowH = 0;
 
     for (auto* block : blocks)
@@ -1018,19 +1391,19 @@ void SynthPageComponent::resized()
 
         // Wrap to next row when the block won't fit — but always place at
         // least one block per row to prevent infinite loops on narrow windows.
-        if (x > PAGE_PAD && x + bw > PAGE_PAD + availW)
+        if (x > leadingPad && x + bw > getWidth() - trailingPad)
         {
-            x = PAGE_PAD;
-            y += rowH + BLOCK_GAP;
+            x = leadingPad;
+            y += rowH + BLOCK_GAP_Y;
             rowH = 0;
         }
 
         block->setBounds(x, y, bw, bh);
-        x += bw + BLOCK_GAP;
+        x += bw + BLOCK_GAP_X;
         rowH = juce::jmax(rowH, bh);
     }
 
-    const int neededH = y + rowH + PAGE_PAD;
+    const int neededH = y + rowH + bottomPad;
     if (neededH != getHeight())
         setSize(getWidth(), neededH);   // viewport will pick up the new height
 }
@@ -1060,9 +1433,77 @@ void SynthPageComponent::setMidiMappings(const std::map<int,int>& paramToCC)
         block->setMidiMappings(paramToCC);
 }
 
+juce::Rectangle<int> SynthPageComponent::getPreferredUnwrappedBounds() const
+{
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    int width = getPageLeadingPad(metrics) + getPageTrailingPad(metrics);
+    int height = getPageTopPad(metrics) + getPageBottomPad(metrics);
+
+    for (auto* block : blocks)
+    {
+        width += block->preferredWidth();
+        height = juce::jmax(height, block->preferredHeight() + getPageTopPad(metrics) + getPageBottomPad(metrics));
+    }
+
+    if (blocks.size() > 1)
+        width += (blocks.size() - 1) * BLOCK_GAP_X;
+
+    return { width, height };
+}
+
+juce::Rectangle<int> SynthPageComponent::getLayoutBoundsForWidth(int pageWidth) const
+{
+    const auto metrics = getCurrentControlCardLayoutMetrics();
+    const int leadingPad = getPageLeadingPad(metrics);
+    const int trailingPad = getPageTrailingPad(metrics);
+    const int topPad = getPageTopPad(metrics);
+    const int bottomPad = getPageBottomPad(metrics);
+    const int availW = juce::jmax(1, pageWidth - leadingPad - trailingPad);
+
+    int x = leadingPad;
+    int y = topPad;
+    int rowH = 0;
+    juce::Rectangle<int> unionBounds;
+
+    for (auto* block : blocks)
+    {
+        const int bw = block->preferredWidth();
+        const int bh = block->preferredHeight();
+
+        if (x > leadingPad && x + bw > pageWidth - trailingPad)
+        {
+            x = leadingPad;
+            y += rowH + BLOCK_GAP_Y;
+            rowH = 0;
+        }
+
+        const juce::Rectangle<int> blockBounds(x, y, bw, bh);
+        unionBounds = unionBounds.getUnion(blockBounds);
+        x += bw + BLOCK_GAP_X;
+        rowH = juce::jmax(rowH, bh);
+    }
+
+    if (unionBounds.isEmpty())
+        return { 0, 0, leadingPad + trailingPad, topPad + bottomPad };
+
+    return { 0, 0,
+             unionBounds.getWidth() + leadingPad + trailingPad,
+             unionBounds.getHeight() + topPad + bottomPad };
+}
+
+juce::Rectangle<int> SynthPageComponent::getCurrentLayoutBounds() const
+{
+    return getLayoutBoundsForWidth(getWidth());
+}
+
 void SynthPageComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(PatchBaseLookAndFeel::activeTheme.pageBg));
+    const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
+    g.setColour(PatchBaseLookAndFeel::debugLayerOverlayEnabled()
+                    ? PatchBaseLookAndFeel::getDebugLayerColour(PatchBaseLookAndFeel::DebugLayer::pageBackground)
+                    : juce::Colour(PatchBaseLookAndFeel::activeTheme.pageBg));
+    g.fillRoundedRectangle(bounds, 10.0f);
+    PatchBaseLookAndFeel::drawDebugLayerLabel(g, bounds, PatchBaseLookAndFeel::DebugLayer::pageBackground);
 }
 
 // ============================================================================
@@ -1077,6 +1518,28 @@ ParameterPanel::ParameterPanel()
     emptyLabel.setColour(juce::Label::textColourId,
                          juce::Colour(PatchBaseLookAndFeel::COL_TEXT_DIM));
     addAndMakeVisible(emptyLabel);
+
+    cardSizeCombo.addItem("XS", comboIdForPreset(ControlCardSizePreset::extraSmall));
+    cardSizeCombo.addItem("S",  comboIdForPreset(ControlCardSizePreset::small));
+    cardSizeCombo.addItem("M",  comboIdForPreset(ControlCardSizePreset::medium));
+    cardSizeCombo.addItem("L",  comboIdForPreset(ControlCardSizePreset::large));
+    cardSizeCombo.addItem("XL", comboIdForPreset(ControlCardSizePreset::extraLarge));
+    cardSizeCombo.setTooltip("control group card size");
+    cardSizeCombo.setSelectedId(comboIdForPreset(ControlCardSizePreset::medium), juce::dontSendNotification);
+    cardSizeCombo.onChange = [this]()
+    {
+        applyCardSizePreset(presetFromComboId(cardSizeCombo.getSelectedId()));
+    };
+    addAndMakeVisible(cardSizeCombo);
+
+    fitButton.setButtonText("fit");
+    fitButton.setTooltip("resize window to fit all controls");
+    fitButton.onClick = [this]()
+    {
+        if (onRequestFitWindow)
+            onRequestFitWindow();
+    };
+    addAndMakeVisible(fitButton);
 }
 
 void ParameterPanel::rebuildForProfile(SynthProfile* profile)
@@ -1085,6 +1548,7 @@ void ParameterPanel::rebuildForProfile(SynthProfile* profile)
     viewports.clear();
     pages.clear();
     paramToPage.clear();
+    activeLearnPageIndex = -1;
 
     if (profile == nullptr)
     {
@@ -1095,7 +1559,12 @@ void ParameterPanel::rebuildForProfile(SynthProfile* profile)
 
     emptyLabel.setVisible(false);
 
-    tabs = std::make_unique<juce::TabbedComponent>(juce::TabbedButtonBar::TabsAtTop);
+    auto parameterTabs = std::make_unique<ParameterTabbedComponent>(juce::TabbedButtonBar::TabsAtTop);
+    parameterTabs->onCurrentTabChanged = [this](int newCurrentTabIndex, const juce::String&)
+    {
+        syncVisiblePageLearnMode(newCurrentTabIndex);
+    };
+    tabs = std::move(parameterTabs);
     tabs->setTabBarDepth(32);
     tabs->setOutline(0);
     tabs->setIndent(8);
@@ -1149,7 +1618,10 @@ void ParameterPanel::rebuildForProfile(SynthProfile* profile)
                      vp, false);
     }
 
+    cardSizeCombo.toFront(false);
+    fitButton.toFront(false);
     resized();
+    syncVisiblePageLearnMode();
 }
 
 void ParameterPanel::updateParameter(int paramId, int value)
@@ -1175,8 +1647,11 @@ void ParameterPanel::setControlsEnabled(bool enabled)
 
 void ParameterPanel::setLearnMode(bool active)
 {
-    for (auto* page : pages)
-        page->setLearnMode(active);
+    if (learnModeActive == active)
+        return;
+
+    learnModeActive = active;
+    syncVisiblePageLearnMode();
 }
 
 void ParameterPanel::setMidiMappings(const std::map<int,int>& paramToCC)
@@ -1185,32 +1660,205 @@ void ParameterPanel::setMidiMappings(const std::map<int,int>& paramToCC)
         page->setMidiMappings(paramToCC);
 }
 
+juce::Rectangle<int> ParameterPanel::getPreferredContentBounds(int maxPanelWidth,
+                                                               int maxPanelHeight) const
+{
+    if (pages.isEmpty())
+        return getLocalBounds();
+
+    constexpr int panelSideChrome = 44;
+    constexpr int panelVerticalChrome = 48;
+    constexpr int visualShadowBleedX = 18;
+    constexpr int visualShadowBleedY = 18;
+    const int selectedIndex = tabs != nullptr ? tabs->getCurrentTabIndex() : 0;
+    auto* page = pages[juce::jlimit(0, juce::jmax(0, pages.size() - 1), selectedIndex)];
+    if (page == nullptr)
+        return getLocalBounds();
+
+    auto bestBounds = page->getCurrentLayoutBounds();
+
+    if (maxPanelWidth > 0)
+    {
+        const int maxPageWidth = juce::jmax(1, maxPanelWidth - panelSideChrome);
+        const int minPageWidth = juce::jmax(1, page->getLayoutBoundsForWidth(1).getWidth());
+        const int maxContentHeight = maxPanelHeight > 0
+            ? juce::jmax(1, maxPanelHeight - panelVerticalChrome)
+            : 0;
+
+        juce::Rectangle<int> bestFitCandidate;
+        int bestFitPageWidth = 0;
+        bool haveFitCandidate = false;
+
+        juce::Rectangle<int> bestFallbackCandidate;
+        int bestFallbackPageWidth = 0;
+        bool haveFallbackCandidate = false;
+
+        for (int candidatePageWidth = minPageWidth; candidatePageWidth <= maxPageWidth; ++candidatePageWidth)
+        {
+            const auto layoutBounds = page->getLayoutBoundsForWidth(candidatePageWidth);
+            const bool fitsHeight = (maxContentHeight <= 0 || layoutBounds.getHeight() <= maxContentHeight);
+
+            if (fitsHeight)
+            {
+                if (!haveFitCandidate
+                    || candidatePageWidth < bestFitPageWidth
+                    || (candidatePageWidth == bestFitPageWidth
+                        && layoutBounds.getHeight() < bestFitCandidate.getHeight()))
+                {
+                    bestFitCandidate = layoutBounds;
+                    bestFitPageWidth = candidatePageWidth;
+                    haveFitCandidate = true;
+                }
+            }
+            else if (!haveFallbackCandidate
+                     || layoutBounds.getHeight() < bestFallbackCandidate.getHeight()
+                     || (layoutBounds.getHeight() == bestFallbackCandidate.getHeight()
+                         && candidatePageWidth < bestFallbackPageWidth))
+            {
+                bestFallbackCandidate = layoutBounds;
+                bestFallbackPageWidth = candidatePageWidth;
+                haveFallbackCandidate = true;
+            }
+        }
+
+        if (haveFitCandidate)
+        {
+            bestBounds = bestFitCandidate;
+        }
+        else if (haveFallbackCandidate)
+        {
+            bestBounds = bestFallbackCandidate;
+        }
+    }
+
+    const auto visualBounds = bestBounds.expanded(visualShadowBleedX, visualShadowBleedY);
+    return { visualBounds.getWidth() + panelSideChrome,
+             visualBounds.getHeight() + panelVerticalChrome };
+}
+
+void ParameterPanel::syncVisiblePageLearnMode(int newTabIndex)
+{
+    if (pages.isEmpty())
+    {
+        activeLearnPageIndex = -1;
+        return;
+    }
+
+    const int selectedIndex = juce::jlimit(0, juce::jmax(0, pages.size() - 1),
+                                           newTabIndex >= 0
+                                               ? newTabIndex
+                                               : (tabs != nullptr ? tabs->getCurrentTabIndex() : 0));
+
+    if (!learnModeActive)
+    {
+        if (activeLearnPageIndex >= 0 && activeLearnPageIndex < pages.size())
+            pages[activeLearnPageIndex]->setLearnMode(false);
+        activeLearnPageIndex = -1;
+        return;
+    }
+
+    if (activeLearnPageIndex >= 0 && activeLearnPageIndex < pages.size()
+        && activeLearnPageIndex != selectedIndex)
+    {
+        pages[activeLearnPageIndex]->setLearnMode(false);
+    }
+
+    activeLearnPageIndex = selectedIndex;
+    pages[selectedIndex]->setLearnMode(true);
+}
+
+void ParameterPanel::applyCardSizePreset(ControlCardSizePreset preset)
+{
+    gControlCardSizePreset = preset;
+
+    for (auto* page : pages)
+        page->resized();
+
+    resized();
+    repaint();
+}
+
+int ParameterPanel::comboIdForPreset(ControlCardSizePreset preset)
+{
+    switch (preset)
+    {
+        case ControlCardSizePreset::extraSmall: return 1;
+        case ControlCardSizePreset::small:      return 2;
+        case ControlCardSizePreset::medium:     return 3;
+        case ControlCardSizePreset::large:      return 4;
+        case ControlCardSizePreset::extraLarge: return 5;
+    }
+
+    return 3;
+}
+
+ControlCardSizePreset ParameterPanel::presetFromComboId(int comboId)
+{
+    switch (comboId)
+    {
+        case 1:  return ControlCardSizePreset::extraSmall;
+        case 2:  return ControlCardSizePreset::small;
+        case 4:  return ControlCardSizePreset::large;
+        case 5:  return ControlCardSizePreset::extraLarge;
+        case 3:
+        default: return ControlCardSizePreset::medium;
+    }
+}
+
 void ParameterPanel::resized()
 {
     if (tabs)
     {
         auto bounds = getLocalBounds().reduced(8, 8);
-        tabs->setBounds(bounds);
+        auto toolsRow = bounds.removeFromTop(32);
+        auto fitBounds = toolsRow.removeFromRight(54).reduced(4, 3);
+        auto comboBounds = toolsRow.removeFromRight(80).reduced(4, 3);
+        cardSizeCombo.setBounds(comboBounds);
+        fitButton.setBounds(fitBounds);
+        cardSizeCombo.setVisible(true);
+        fitButton.setVisible(true);
+        tabs->setBounds(getLocalBounds().reduced(8, 8));
+        cardSizeCombo.toFront(false);
+        fitButton.toFront(false);
 
-        // Push the correct width to every page — not just the active tab —
-        // so that all tabs reflow before the user switches to them.
-        // Subtract a small margin for the vertical scrollbar.
-        const int pageW = juce::jmax(1, tabs->getWidth() - 28);
-        for (auto* page : pages)
+        // Push the actual visible width to each page instead of reserving a
+        // fixed fake scrollbar gutter. This lets the cards use real space when
+        // the viewport has room and makes fit calculations more accurate.
+        for (int i = 0; i < pages.size(); ++i)
+        {
+            auto* page = pages[i];
+            auto* viewport = viewports[i];
+            const int fallbackWidth = juce::jmax(1, tabs->getWidth() - 28);
+            const int pageW = juce::jmax(1, viewport != nullptr
+                                            ? juce::jmax(viewport->getMaximumVisibleWidth(),
+                                                         viewport->getViewArea().getWidth())
+                                            : fallbackWidth);
+
             if (page->getWidth() != pageW)
                 page->setSize(pageW, page->getHeight()); // triggers page->resized()
+            else
+                page->resized();
+        }
     }
     else
     {
-        emptyLabel.setBounds(getLocalBounds());
+        cardSizeCombo.setVisible(true);
+        fitButton.setVisible(true);
+        auto toolsRow = getLocalBounds().reduced(12, 12).removeFromTop(26);
+        fitButton.setBounds(toolsRow.removeFromRight(50));
+        cardSizeCombo.setBounds(toolsRow.removeFromRight(72));
+        emptyLabel.setBounds(getLocalBounds().reduced(8, 8));
     }
 }
 
 void ParameterPanel::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced(4.0f);
-    g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_PANEL_DARK));
+    const auto bounds = getLocalBounds().toFloat().reduced(6.0f, 4.0f);
+    g.setColour(PatchBaseLookAndFeel::debugLayerOverlayEnabled()
+                    ? PatchBaseLookAndFeel::getDebugLayerColour(PatchBaseLookAndFeel::DebugLayer::parameterPanelFrame)
+                    : juce::Colour(PatchBaseLookAndFeel::COL_PANEL_DARK));
     g.fillRoundedRectangle(bounds, 10.0f);
     g.setColour(juce::Colour(PatchBaseLookAndFeel::COL_BORDER));
     g.drawRoundedRectangle(bounds, 10.0f, 1.0f);
+    PatchBaseLookAndFeel::drawDebugLayerLabel(g, bounds, PatchBaseLookAndFeel::DebugLayer::parameterPanelFrame);
 }

@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include "AppIdentity.h"
 #include "MainComponent.h"
 #include "UI/PatchBaseLookAndFeel.h"
 
@@ -39,7 +40,7 @@ private:
 class PatchPresentFutureApplication : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName()    override { return "PATCH PRESENT FUTURE"; }
+    const juce::String getApplicationName()    override { return AppIdentity::displayName(); }
     const juce::String getApplicationVersion() override { return "1.0.0"; }
     bool moreThanOneInstanceAllowed()          override { return false; }
 

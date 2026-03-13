@@ -23,7 +23,7 @@ class JX3PProfile : public SynthProfile
 public:
     JX3PProfile();
 
-    juce::String getName()         const override { return "Roland JX-3P (Kiwi-3P Matrix)"; }
+    juce::String getName()         const override { return "kiwi-3p matrix"; }
     juce::String getManufacturer() const override { return "Roland / Kiwitechnics"; }
 
     const std::vector<ParameterDef>& getParameters() const override { return params; }

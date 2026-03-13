@@ -1,20 +1,22 @@
 #include "PresetManager.h"
-
-// Characters that are unsafe in file names
-static juce::String sanitize(const juce::String& s)
-{
-    return s.replaceCharacters("/\\:*?\"<>|", "_________");
-}
+#include "AppIdentity.h"
+#include "FileUtils.h"
 
 PresetManager::PresetManager()
 {
+    migrateLegacyPresetsIfNeeded();
     getPresetsDirectory().createDirectory();
 }
 
 juce::File PresetManager::getPresetsDirectory() const
 {
+    return AppIdentity::getAppDataRoot().getChildFile("Presets");
+}
+
+juce::File PresetManager::getLegacyPresetsDirectory() const
+{
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-               .getChildFile("patch present future")
+               .getChildFile("patch base")
                .getChildFile("Presets");
 }
 
@@ -22,10 +24,15 @@ juce::File PresetManager::getPresetFile(const juce::String& synthName,
                                         const juce::String& folder,
                                         const juce::String& name) const
 {
-    auto dir = getPresetsDirectory().getChildFile(sanitize(synthName));
+    auto dir = getPresetsDirectory().getChildFile(sanitizeFilename(synthName));
     if (folder.isNotEmpty())
-        dir = dir.getChildFile(sanitize(folder));
-    return dir.getChildFile(sanitize(name) + ".json");
+        dir = dir.getChildFile(sanitizeFilename(folder));
+    return dir.getChildFile(sanitizeFilename(name) + ".json");
+}
+
+void PresetManager::migrateLegacyPresetsIfNeeded() const
+{
+    AppIdentity::migrateLegacySubdirectoryIfNeeded("Presets");
 }
 
 // ----------------------------------------------------------------------------
@@ -94,7 +101,7 @@ std::vector<Preset> PresetManager::getPresetsForSynth(const juce::String& synthN
 {
     std::vector<Preset> results;
 
-    auto synthDir = getPresetsDirectory().getChildFile(sanitize(synthName));
+    auto synthDir = getPresetsDirectory().getChildFile(sanitizeFilename(synthName));
 
     // Root-level presets (no folder)
     auto rootFiles = synthDir.findChildFiles(juce::File::findFiles, false, "*.json");
@@ -124,7 +131,7 @@ std::vector<Preset> PresetManager::getPresetsForSynth(const juce::String& synthN
 juce::StringArray PresetManager::getFoldersForSynth(const juce::String& synthName) const
 {
     juce::StringArray names;
-    auto synthDir = getPresetsDirectory().getChildFile(sanitize(synthName));
+    auto synthDir = getPresetsDirectory().getChildFile(sanitizeFilename(synthName));
     auto subDirs = synthDir.findChildFiles(juce::File::findDirectories, false);
     subDirs.sort();
     for (auto& d : subDirs)
@@ -153,15 +160,15 @@ juce::StringArray PresetManager::getAllSynthNames() const
 
 void PresetManager::ensureSynthFolder(const juce::String& synthName)
 {
-    getPresetsDirectory().getChildFile(sanitize(synthName)).createDirectory();
+    getPresetsDirectory().getChildFile(sanitizeFilename(synthName)).createDirectory();
 }
 
 void PresetManager::createFolder(const juce::String& synthName,
                                  const juce::String& folderName)
 {
     getPresetsDirectory()
-        .getChildFile(sanitize(synthName))
-        .getChildFile(sanitize(folderName))
+        .getChildFile(sanitizeFilename(synthName))
+        .getChildFile(sanitizeFilename(folderName))
         .createDirectory();
 }
 
@@ -169,8 +176,8 @@ bool PresetManager::deleteFolder(const juce::String& synthName,
                                  const juce::String& folderName)
 {
     return getPresetsDirectory()
-        .getChildFile(sanitize(synthName))
-        .getChildFile(sanitize(folderName))
+        .getChildFile(sanitizeFilename(synthName))
+        .getChildFile(sanitizeFilename(folderName))
         .deleteRecursively();
 }
 

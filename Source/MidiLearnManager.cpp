@@ -80,8 +80,7 @@ void MidiLearnManager::setMappings(const std::map<int,int>& mappings)
 // ----------------------------------------------------------------------------
 juce::File MidiLearnManager::getFile(const juce::String& synthName) const
 {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-               .getChildFile("patch present future")
+    return AppIdentity::getAppDataRoot()
                .getChildFile("MidiLearn")
                .getChildFile(synthName.replaceCharacters("/\\:*?\"<>|", "_________") + ".json");
 }

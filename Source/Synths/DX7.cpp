@@ -50,7 +50,7 @@ DX7Profile::DX7Profile()
 
 void DX7Profile::buildParameterList()
 {
-    auto add = [&](int id, const char* name, const char* section,
+    auto add = [&](int id, const char* name, juce::String section,
                    int mn, int mx, int def,
                    juce::StringArray labels = {},
                    std::function<juce::String(int)> displayText = {})
@@ -69,32 +69,36 @@ void DX7Profile::buildParameterList()
     for (int op = 0; op < 6; ++op)
     {
         const int base    = op * 21;
-        const char* sec   = opNames[op];
+        const juce::String opName = opNames[op];
+        const auto egSection = opName + " EG";
+        const auto scaleSection = opName + " SCALE";
+        const auto levelSection = opName + " LEVEL";
+        const auto oscSection = opName + " OSC";
 
-        add(base+OP::EG_R1,       "EG Rate 1",    sec, 0, 99, 99);
-        add(base+OP::EG_L1,       "EG Level 1",   sec, 0, 99, 99);
-        add(base+OP::EG_R2,       "EG Rate 2",    sec, 0, 99, 99);
-        add(base+OP::EG_L2,       "EG Level 2",   sec, 0, 99, 99);
-        add(base+OP::EG_R3,       "EG Rate 3",    sec, 0, 99, 99);
-        add(base+OP::EG_L3,       "EG Level 3",   sec, 0, 99, 0);
-        add(base+OP::EG_R4,       "EG Rate 4",    sec, 0, 99, 99);
-        add(base+OP::EG_L4,       "EG Level 4",   sec, 0, 99, 0);
-        add(base+OP::KLS_BP,      "Scale BP",     sec, 0, 99, 39);
-        add(base+OP::KLS_LD,      "Scale L Dep",  sec, 0, 99, 0);
-        add(base+OP::KLS_RD,      "Scale R Dep",  sec, 0, 99, 0);
-        add(base+OP::KLS_LC,      "Scale L Crv",  sec, 0, 3,  0,
+        add(base+OP::EG_R1,       "EG Rate 1",    egSection, 0, 99, 99);
+        add(base+OP::EG_L1,       "EG Level 1",   egSection, 0, 99, 99);
+        add(base+OP::EG_R2,       "EG Rate 2",    egSection, 0, 99, 99);
+        add(base+OP::EG_L2,       "EG Level 2",   egSection, 0, 99, 99);
+        add(base+OP::EG_R3,       "EG Rate 3",    egSection, 0, 99, 99);
+        add(base+OP::EG_L3,       "EG Level 3",   egSection, 0, 99, 0);
+        add(base+OP::EG_R4,       "EG Rate 4",    egSection, 0, 99, 99);
+        add(base+OP::EG_L4,       "EG Level 4",   egSection, 0, 99, 0);
+        add(base+OP::KLS_BP,      "Scale BP",     scaleSection, 0, 99, 39);
+        add(base+OP::KLS_LD,      "Scale L Dep",  scaleSection, 0, 99, 0);
+        add(base+OP::KLS_RD,      "Scale R Dep",  scaleSection, 0, 99, 0);
+        add(base+OP::KLS_LC,      "Scale L Crv",  scaleSection, 0, 3,  0,
             { "-Lin", "-Exp", "+Exp", "+Lin" });
-        add(base+OP::KLS_RC,      "Scale R Crv",  sec, 0, 3,  0,
+        add(base+OP::KLS_RC,      "Scale R Crv",  scaleSection, 0, 3,  0,
             { "-Lin", "-Exp", "+Exp", "+Lin" });
-        add(base+OP::RATE_SCALE,  "Rate Scale",   sec, 0, 7,  0);
-        add(base+OP::AMS,         "Amp Mod Sens", sec, 0, 3,  0);
-        add(base+OP::KVS,         "Key Vel Sens", sec, 0, 7,  0);
-        add(base+OP::OUTPUT_LEVEL,"Output Level", sec, 0, 99, op == 0 ? 99 : 0);
-        add(base+OP::OSC_MODE,    "Osc Mode",     sec, 0, 1,  0,
+        add(base+OP::RATE_SCALE,  "Rate Scale",   scaleSection, 0, 7,  0);
+        add(base+OP::AMS,         "Amp Mod Sens", levelSection, 0, 3,  0);
+        add(base+OP::KVS,         "Key Vel Sens", levelSection, 0, 7,  0);
+        add(base+OP::OUTPUT_LEVEL,"Output Level", levelSection, 0, 99, op == 0 ? 99 : 0);
+        add(base+OP::OSC_MODE,    "Osc Mode",     oscSection, 0, 1,  0,
             { "Ratio", "Fixed" });
-        add(base+OP::FREQ_COARSE, "Freq Coarse",  sec, 0, 31, 1);
-        add(base+OP::FREQ_FINE,   "Freq Fine",    sec, 0, 99, 0);
-        add(base+OP::DETUNE,      "Detune",        sec, 0, 14, 7);
+        add(base+OP::FREQ_COARSE, "Freq Coarse",  oscSection, 0, 31, 1);
+        add(base+OP::FREQ_FINE,   "Freq Fine",    oscSection, 0, 99, 0);
+        add(base+OP::DETUNE,      "Detune",       oscSection, 0, 14, 7);
     }
 
     // Global
@@ -128,16 +132,24 @@ void DX7Profile::buildParameterList()
 // ----------------------------------------------------------------------------
 std::vector<juce::String> DX7Profile::getSections() const
 {
-    return { "OP 1","OP 2","OP 3","OP 4","OP 5","OP 6",
+    return { "OP 1 EG", "OP 1 SCALE", "OP 1 LEVEL", "OP 1 OSC",
+             "OP 2 EG", "OP 2 SCALE", "OP 2 LEVEL", "OP 2 OSC",
+             "OP 3 EG", "OP 3 SCALE", "OP 3 LEVEL", "OP 3 OSC",
+             "OP 4 EG", "OP 4 SCALE", "OP 4 LEVEL", "OP 4 OSC",
+             "OP 5 EG", "OP 5 SCALE", "OP 5 LEVEL", "OP 5 OSC",
+             "OP 6 EG", "OP 6 SCALE", "OP 6 LEVEL", "OP 6 OSC",
              "Pitch EG","LFO","Global" };
 }
 
 std::vector<PageDef> DX7Profile::getPages() const
 {
     return {
-        { "OP 1 & 2", { "OP 1", "OP 2" } },
-        { "OP 3 & 4", { "OP 3", "OP 4" } },
-        { "OP 5 & 6", { "OP 5", "OP 6" } },
+        { "OP 1 & 2", { "OP 1 EG", "OP 1 SCALE", "OP 1 LEVEL", "OP 1 OSC",
+                        "OP 2 EG", "OP 2 SCALE", "OP 2 LEVEL", "OP 2 OSC" } },
+        { "OP 3 & 4", { "OP 3 EG", "OP 3 SCALE", "OP 3 LEVEL", "OP 3 OSC",
+                        "OP 4 EG", "OP 4 SCALE", "OP 4 LEVEL", "OP 4 OSC" } },
+        { "OP 5 & 6", { "OP 5 EG", "OP 5 SCALE", "OP 5 LEVEL", "OP 5 OSC",
+                        "OP 6 EG", "OP 6 SCALE", "OP 6 LEVEL", "OP 6 OSC" } },
         { "Global",   { "Pitch EG", "LFO", "Global" } },
     };
 }

@@ -41,9 +41,12 @@ public:
         0xFFD1B385, 0xFF39424A, 0xFF30373E, 0xFF505A63,
         0xFF1E2328, 0xFF4A5259, 0xFFEDE4D2
     };
+    static inline juce::String activeSynthName;
 
     static void setThemeForSynth(const juce::String& synthName)
     {
+        activeSynthName = synthName;
+
         if (synthName.containsIgnoreCase("Prophet"))
             activeTheme = { 0xFF0C0804, 0xFF16100A, 0xFFBFA558, 0xFF3D2A18,
                             0xFFB89040, 0xFF4A3820, 0xFF2E2010, 0xFF6A5838,
@@ -52,10 +55,12 @@ public:
             activeTheme = { 0xFF090A0D, 0xFF14171C, 0xFF5FB8CC, 0xFF252C35,
                             0xFF44A8BC, 0xFF1E3040, 0xFF333A44, 0xFF5E6878,
                             0xFF181C22, 0xFF3A4250, 0xFFCCDDE8 };
-        else if (synthName.containsIgnoreCase("JX"))
-            activeTheme = { 0xFF2C3137, 0xFF040506, 0xFF173B59, 0xFF1B3F28,
-                            0xFF7A2926, 0xFF142E49, 0xFF040506, 0xFF0F1519,
-                            0xFF030405, 0xFF0C1115, 0xFFF2F5F7 };
+        else if (synthName.containsIgnoreCase("JX") || synthName.containsIgnoreCase("kiwi"))
+            // Darker near-black panel with brighter JX-3P-style blue and red
+            // accents, plus a neutral divider tone instead of green.
+            activeTheme = { 0xFF010203, 0xFF1A1C20, 0xFF58A8F4, 0xFF2B323A,
+                            0xFFE33B30, 0xFF3A130D, 0xFF040506, 0xFF101A24,
+                            0xFF020304, 0xFF0B121B, 0xFFF4F7FB };
         else if (synthName.containsIgnoreCase("DX"))
             activeTheme = { 0xFF110C09, 0xFF1A1410, 0xFF58B8A2, 0xFF3A2D21,
                             0xFF49B39C, 0xFF31463D, 0xFF2C2119, 0xFF594431,
@@ -64,6 +69,17 @@ public:
             activeTheme = { 0xFF0E1012, 0xFF171A1E, 0xFFD1B385, 0xFF2D333A,
                             0xFFD1B385, 0xFF39424A, 0xFF30373E, 0xFF505A63,
                             0xFF1E2328, 0xFF4A5259, 0xFFEDE4D2 };
+    }
+
+    static juce::Colour getComboSelectorBayColour(const juce::ComboBox& box, juce::Colour border)
+    {
+        if (box.isColourSpecified(juce::ComboBox::outlineColourId))
+            return border;
+
+        if (activeSynthName.containsIgnoreCase("JX") || activeSynthName.containsIgnoreCase("kiwi"))
+            return juce::Colour(0xFF2FA64A);
+
+        return juce::Colour(activeTheme.cardDivider).darker(0.08f);
     }
 
     static constexpr uint32_t COL_BG           = 0xFF0E1012;
@@ -78,6 +94,73 @@ public:
     static constexpr uint32_t COL_BORDER       = 0xFF2D333A;
     static constexpr uint32_t COL_KNOB_BODY    = 0xFF1D2126;
     static constexpr uint32_t COL_KNOB_RING    = 0xFF39424A;
+
+    enum class DebugLayer
+    {
+        appShell,
+        parameterPanelFrame,
+        pageBackground,
+        controlGroupCard,
+        controlTile
+    };
+
+    static constexpr bool debugLayerOverlayEnabled() noexcept { return false; }
+
+    static juce::Colour getDebugLayerColour(DebugLayer layer)
+    {
+        switch (layer)
+        {
+            case DebugLayer::appShell:            return juce::Colour(0xFFE53935);
+            case DebugLayer::parameterPanelFrame: return juce::Colour(0xFFFF8F00);
+            case DebugLayer::pageBackground:      return juce::Colour(0xFFFDD835);
+            case DebugLayer::controlGroupCard:    return juce::Colour(0xFF43A047);
+            case DebugLayer::controlTile:         return juce::Colour(0xFF1E88E5);
+        }
+
+        return juce::Colours::magenta;
+    }
+
+    static juce::String getDebugLayerName(DebugLayer layer)
+    {
+        switch (layer)
+        {
+            case DebugLayer::appShell:            return "L0 App Shell";
+            case DebugLayer::parameterPanelFrame: return "L1 Parameter Panel Frame";
+            case DebugLayer::pageBackground:      return "L2 Page Background";
+            case DebugLayer::controlGroupCard:    return "L3 Control Group Card";
+            case DebugLayer::controlTile:         return "L4 Control Tile";
+        }
+
+        return "Layer";
+    }
+
+    static void drawDebugLayerLabel(juce::Graphics& g,
+                                    juce::Rectangle<float> area,
+                                    DebugLayer layer,
+                                    bool alignRight = false)
+    {
+        if (!debugLayerOverlayEnabled())
+            return;
+
+        constexpr float tagHeight = 18.0f;
+        constexpr float sideInset = 8.0f;
+        constexpr float maxTagWidth = 176.0f;
+        const float tagWidth = juce::jmin(maxTagWidth, area.getWidth() - sideInset * 2.0f);
+        if (tagWidth < 48.0f || area.getHeight() < tagHeight + 8.0f)
+            return;
+
+        auto tagBounds = juce::Rectangle<float>(tagWidth, tagHeight);
+        tagBounds.setY(area.getY() + 8.0f);
+        tagBounds.setX(alignRight
+                           ? area.getRight() - tagWidth - sideInset
+                           : area.getX() + sideInset);
+
+        g.setColour(juce::Colours::black.withAlpha(0.72f));
+        g.fillRoundedRectangle(tagBounds, 6.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.96f));
+        g.setFont(makeTrackedFont(juce::FontOptions(9.5f).withStyle("Bold")));
+        g.drawText(getDebugLayerName(layer), tagBounds.toNearestInt(), juce::Justification::centred, true);
+    }
 
     static juce::Font makeTrackedFont(juce::FontOptions options)
     {
@@ -405,7 +488,7 @@ public:
     {
         auto bounds = juce::Rectangle<float>(0.5f, 0.5f, (float) width - 1.0f, (float) height - 1.0f);
         const float corner = 9.0f;
-        const auto defaultComboSurface = juce::Colour(COL_PANEL);
+        const auto defaultComboSurface = juce::Colour(activeTheme.knobSkirt).brighter(0.04f);
         const auto housing = box.isColourSpecified(juce::ComboBox::backgroundColourId)
             ? box.findColour(juce::ComboBox::backgroundColourId)
             : defaultComboSurface;
@@ -413,22 +496,18 @@ public:
             ? box.findColour(juce::ComboBox::buttonColourId)
             : defaultComboSurface;
         const auto border = box.findColour(juce::ComboBox::outlineColourId);
-        const auto selectorBayColour = box.isColourSpecified(juce::ComboBox::outlineColourId)
-            ? border
-            : juce::Colour(activeTheme.cardDivider).darker(0.08f);
+        const auto selectorBayColour = getComboSelectorBayColour(box, border);
         const auto accent = juce::Colour(activeTheme.cardTitle);
         const float bayW = 20.0f;
         auto selectorBay = juce::Rectangle<float>(bounds.getRight() - bayW - 5.0f, 3.5f,
                                                   bayW, bounds.getHeight() - 6.0f);
 
-        g.setColour(housing);
+        g.setColour(face);
         g.fillRoundedRectangle(bounds, corner);
         g.setColour(border.withAlpha(0.95f));
         g.drawRoundedRectangle(bounds, corner, 1.0f);
 
-        auto innerBounds = bounds.reduced(2.0f);
-        g.setColour(face);
-        g.fillRoundedRectangle(innerBounds, corner - 2.0f);
+        auto innerBounds = bounds.reduced(1.0f);
 
         g.setColour(selectorBayColour.withAlpha(0.98f));
         g.fillRoundedRectangle(selectorBay, 7.0f);
@@ -440,14 +519,6 @@ public:
         auto accentSlot = juce::Rectangle<float>(bounds.getX() + 7.0f, bounds.getY() + 6.5f, 2.5f, bounds.getHeight() - 13.0f);
         g.setColour(accent.withAlpha(0.75f));
         g.fillRoundedRectangle(accentSlot, 1.5f);
-
-        const auto waveKind = getWaveIconKind(box.getText());
-        if (waveKind != WaveIconKind::none)
-        {
-            auto iconArea = juce::Rectangle<float>(accentSlot.getRight() + 7.0f, bounds.getY() + 5.0f,
-                                                   12.0f, bounds.getHeight() - 10.0f);
-            drawWaveIcon(g, iconArea, waveKind, juce::Colour(COL_TEXT).withAlpha(box.isEnabled() ? 0.9f : 0.35f), 1.25f);
-        }
 
         const auto outline = box.hasKeyboardFocus(false)
             ? juce::Colour(activeTheme.arcAccent).withAlpha(0.8f)
@@ -469,23 +540,24 @@ public:
 
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override
     {
-        const bool hasWaveIcon = getWaveIconKind(box.getText()) != WaveIconKind::none;
-        const int leftInset = hasWaveIcon ? 29 : 16;
-        label.setBounds(leftInset, 2, box.getWidth() - leftInset - 22, box.getHeight() - 4);
+        label.setBounds(16, 2, box.getWidth() - 38, box.getHeight() - 4);
         label.setFont(getComboBoxFont(box));
         label.setJustificationType(juce::Justification::centredLeft);
+        label.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        label.setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+        label.setColour(juce::Label::textColourId, box.findColour(juce::ComboBox::textColourId));
     }
 
     void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override
     {
         auto bounds = juce::Rectangle<float>(0.5f, 0.5f, (float) width - 1.0f, (float) height - 1.0f);
         g.setColour(juce::Colours::black.withAlpha(0.32f));
-        g.fillRoundedRectangle(bounds.translated(0.0f, 3.0f), 10.0f);
+        g.fillRect(bounds.translated(0.0f, 3.0f));
 
         g.setColour(juce::Colour(activeTheme.cardSurface).brighter(0.02f));
-        g.fillRoundedRectangle(bounds, 10.0f);
+        g.fillRect(bounds);
         g.setColour(juce::Colour(COL_BORDER).withAlpha(0.95f));
-        g.drawRoundedRectangle(bounds, 10.0f, 1.0f);
+        g.drawRect(bounds, 1.0f);
 
         g.setColour(juce::Colours::white.withAlpha(0.04f));
         g.drawLine(bounds.getX() + 12.0f, bounds.getY() + 1.0f,
@@ -682,14 +754,7 @@ public:
 
     void drawTabAreaBehindFrontButton(juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h) override
     {
-        // Replace the default filled rectangle with a single subtle bottom border line.
-        const bool isHorizontal = (bar.getOrientation() == juce::TabbedButtonBar::TabsAtTop ||
-                                   bar.getOrientation() == juce::TabbedButtonBar::TabsAtBottom);
-        g.setColour(juce::Colour(COL_BORDER).withAlpha(0.4f));
-        if (isHorizontal)
-            g.drawLine(0.0f, (float)h - 1.0f, (float)w, (float)h - 1.0f, 1.0f);
-        else
-            g.drawLine((float)w - 1.0f, 0.0f, (float)w - 1.0f, (float)h, 1.0f);
+        juce::ignoreUnused(bar, g, w, h);
     }
 
     void drawTabButton(juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool) override
@@ -723,6 +788,8 @@ public:
                            const juce::String& shortcutKeyText, const juce::Drawable* icon,
                            const juce::Colour* textColour) override
     {
+        juce::ignoreUnused(isTicked, hasSubMenu, icon);
+
         if (isSeparator)
         {
             auto r = area.reduced(12, 0);
@@ -741,9 +808,9 @@ public:
         {
             auto highlight = r.toFloat().reduced(3.0f, 1.0f);
             g.setColour(juce::Colour(activeTheme.cardDivider).withAlpha(0.28f));
-            g.fillRoundedRectangle(highlight, 8.0f);
+            g.fillRect(highlight);
             g.setColour(juce::Colour(activeTheme.cardDivider).withAlpha(0.72f));
-            g.drawRoundedRectangle(highlight, 8.0f, 1.0f);
+            g.drawRect(highlight, 1.0f);
             g.setColour(juce::Colour(activeTheme.cardTitle).withAlpha(0.88f));
             g.fillRoundedRectangle(juce::Rectangle<float>(highlight.getX() + 6.0f, highlight.getY() + 5.0f,
                                                           3.0f, highlight.getHeight() - 10.0f), 1.5f);
@@ -761,42 +828,6 @@ public:
         if (font.getHeight() > maxFontHeight)
             font.setHeight(maxFontHeight);
         g.setFont(font);
-
-        auto iconArea = r.removeFromLeft(juce::roundToInt(maxFontHeight)).toFloat();
-        const auto waveKind = getWaveIconKind(text);
-
-        if (icon != nullptr)
-        {
-            icon->drawWithin(g, iconArea, juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize, 1.0f);
-            r.removeFromLeft(juce::roundToInt(maxFontHeight * 0.45f));
-        }
-        else if (isTicked)
-        {
-            auto tick = getTickShape(1.0f);
-            g.fillPath(tick, tick.getTransformToScaleToFit(iconArea.reduced(iconArea.getWidth() / 5, 0), true));
-        }
-        else if (waveKind != WaveIconKind::none)
-        {
-            drawWaveIcon(g, iconArea, waveKind,
-                         isHighlighted && isActive
-                             ? findColour(juce::PopupMenu::highlightedTextColourId)
-                             : baseTextColour.withMultipliedAlpha(isActive ? 1.0f : 0.5f),
-                         1.3f);
-            r.removeFromLeft(juce::roundToInt(maxFontHeight * 0.12f));
-        }
-
-        if (hasSubMenu)
-        {
-            const auto arrowH = 0.58f * font.getAscent();
-            const auto x = (float) r.removeFromRight((int) arrowH).getX();
-            const auto halfH = (float) r.getCentreY();
-
-            juce::Path path;
-            path.startNewSubPath(x, halfH - arrowH * 0.5f);
-            path.lineTo(x + arrowH * 0.6f, halfH);
-            path.lineTo(x, halfH + arrowH * 0.5f);
-            g.strokePath(path, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
 
         r.removeFromRight(4);
         g.drawFittedText(text.toLowerCase(), r, juce::Justification::centredLeft, 1);
